@@ -30,6 +30,7 @@ export default defineEventHandler(async (event) => {
     deskripsi: l.deskripsi,
     kategoriEligible: Array.isArray(l.kategoriEligible) ? l.kategoriEligible : [],
     count: countByLomba.get(l.id) ?? 0,
+    status: l.status,
     pendaftaranDibuka: l.pendaftaranDibuka,
     jadwalByKategori: l.jadwalByKategori || {},
   }));

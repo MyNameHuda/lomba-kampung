@@ -1,40 +1,51 @@
 <script setup lang="ts">
-// Public 3-step daftar form — Vue 3 port of app/lomba/[id]/daftar/daftar-form.tsx
-// Smart input UX: live validation, char counter, auto-focus next field,
-// arrow-key nav on age grid, beforeunload guard for unsaved progress.
+// Public registration form — sticky header across all states, shimmer skeleton,
+// accurate dynamic step count, gentle validation, explicit gender choice, and SPA unsaved guard.
 import { KAT_ICON, DEFAULT_KAT_ICON } from "~/utils/constants";
+import { formatAgeRange } from "~/utils/format";
 
 const route = useRoute();
 const id = computed(() => Number(route.params.id));
 
-const { data, error: fetchError, refresh } = useFetch<{
+const { data, pending, error: fetchError, refresh } = await useFetch<{
   lomba: { id: number; nama: string; emoji: string };
-  kategori: Array<{ id: string; nama: string; icon: string; min: number; max: number; autoAge: boolean; inputMode: "button" | "field" }>;
+  kategori: Array<{
+    id: string;
+    nama: string;
+    icon: string;
+    min: number;
+    max: number;
+    autoAge: boolean;
+    inputMode: "button" | "field";
+  }>;
 }>(() => `/api/public/lomba/${id.value}/daftar-info`, {
   credentials: "include",
-  lazy: true,
 });
 
-useHead(() => ({ title: `Daftar — ${data.value?.lomba?.nama || "Lomba"}` }));
+useHead(() => ({ title: `Daftar — ${data.value?.lomba?.nama || "Lomba Kampung"}` }));
 
 const VIRTUAL_ANAK_ID = "_anak";
 const NAMA_MIN = 2;
 const NAMA_MAX = 60;
-const AGE_COLS = 5; // keep in sync with grid-cols-5 in template
+const AGE_COLS = 5;
 
 const displayKats = computed(() => {
   const kats = data.value?.kategori ?? [];
   const anakL = kats.find((k) => k.id === "k_anak_l");
   const anakP = kats.find((k) => k.id === "k_anak_p");
   if (anakL && anakP) {
-    // NOTE: do NOT name this local var `ref` — it shadows Vue's auto-imported
-    // `ref` function and breaks every subsequent ref() call in this <script setup>.
-    // (Broke the page in 2026-08-12 — caused "ref is not defined" at hydration,
-    //  which looked like the form was "missing".)
     const sample = anakL;
     return [
       ...kats.filter((k) => k.id !== "k_anak_l" && k.id !== "k_anak_p"),
-      { id: VIRTUAL_ANAK_ID, nama: "Anak", icon: sample.icon, min: sample.min, max: sample.max, autoAge: sample.autoAge, inputMode: sample.inputMode },
+      {
+        id: VIRTUAL_ANAK_ID,
+        nama: "Anak",
+        icon: sample.icon,
+        min: sample.min,
+        max: sample.max,
+        autoAge: sample.autoAge,
+        inputMode: sample.inputMode,
+      },
     ];
   }
   return kats;
@@ -45,18 +56,36 @@ const preselectedKat = displayKats.value[0] ?? null;
 const selectedKategori = ref<string | null>(preselectedKat?.id ?? null);
 const selectedUmur = ref<number | string | null>(preselectedKat?.autoAge ? preselectedKat.min : null);
 const userPickedUmur = ref(false);
+const umurTouched = ref(false);
 const nama = ref("");
-const jenisKelamin = ref<"L" | "P">("L");
+// Auto-default "P" only for Ibu-Ibu; otherwise require conscious selection so sticky
+// mobile submit never sends accidental "L" before the user sees Jenis Kelamin.
+const jenisKelamin = ref<"L" | "P" | "">(preselectedKat?.id === "k_dewasa_p" ? "P" : "");
+const jkTouched = ref(false);
 const submitting = ref(false);
+const submitSuccess = ref(false);
 const error = ref("");
+const errorBannerRef = ref<HTMLElement | null>(null);
 
-// Live validation state
 const namaTouched = ref(false);
 const namaInputRef = ref<HTMLInputElement | null>(null);
 const ageGridRef = ref<HTMLDivElement | null>(null);
-const firstAgeButtonRef = ref<HTMLButtonElement | null>(null);
-// Field-mode input ref (rendered when inputMode === "field")
 const ageFieldRef = ref<HTMLInputElement | null>(null);
+
+const fetchErrorMessage = computed(() => {
+  const e = fetchError.value as any;
+  return (
+    e?.data?.statusMessage ||
+    e?.statusMessage ||
+    "Pendaftaran untuk lomba ini tidak tersedia atau sudah ditutup."
+  );
+});
+
+const introSubtitle = computed(() => {
+  const names = displayKats.value.map((k) => k.nama);
+  const katText = names.length > 0 ? `Kategori ${names.join(" · ")}` : "Terbuka untuk warga";
+  return `${katText} · Gratis · Tanpa Login`;
+});
 
 const namaLen = computed(() => nama.value.trim().length);
 const namaValid = computed(() => namaLen.value >= NAMA_MIN && namaLen.value <= NAMA_MAX);
@@ -68,74 +97,16 @@ const namaError = computed(() => {
   return "";
 });
 const namaHasError = computed(() => !!namaError.value);
-const namaHasSuccess = computed(() => namaTouched.value && namaValid.value);
+const namaHasSuccess = computed(() => namaValid.value && namaLen.value >= NAMA_MIN);
 const charCounterClass = computed(() => {
   if (namaLen.value > NAMA_MAX) return "is-bad";
   if (namaLen.value >= NAMA_MAX - 5) return "is-warn";
   return "is-ok";
 });
 
-// Explicit numeric check so age `0` (0-year-old Balita) is treated as valid,
-// while null / empty string "" (from cleared v-model.number) is treated as unset.
 const isUmurSet = computed(
   () => typeof selectedUmur.value === "number" && Number.isFinite(selectedUmur.value)
 );
-
-// Progress: how many of 3 steps done
-const progressSteps = computed(() => {
-  let done = 0;
-  if (selectedKategori.value) done++;
-  const skip = selectedKat.value?.autoAge;
-  if (skip || (isUmurSet.value && !umurError.value)) done++;
-  if (namaValid.value) done++;
-  return done;
-});
-const progressTotal = 3;
-const progressPct = computed(() => Math.round((progressSteps.value / progressTotal) * 100));
-
-// Sticky submit visibility — show only when all 3 steps complete.
-const canSubmit = computed(
-  () =>
-    !submitting.value &&
-    !!selectedKategori.value &&
-    namaValid.value &&
-    (skipUmur.value || (isUmurSet.value && !umurError.value))
-);
-
-// Unsaved-changes guard — only warn when user actually entered data (not merely
-// because the default first kategori was auto-selected on load).
-const hasUnsavedChanges = computed(
-  () => nama.value.trim().length > 0 || userPickedUmur.value
-);
-
-onMounted(() => {
-  // Initial kategori/umur selection is now done in script setup (SSR-safe).
-  // onMounted only handles the beforeunload guard now.
-  if (typeof window !== "undefined") {
-    window.addEventListener("beforeunload", beforeUnloadHandler);
-  }
-});
-
-onBeforeUnmount(() => {
-  if (typeof window !== "undefined") {
-    window.removeEventListener("beforeunload", beforeUnloadHandler);
-  }
-});
-
-function beforeUnloadHandler(e: BeforeUnloadEvent) {
-  if (hasUnsavedChanges.value && !submitting.value) {
-    e.preventDefault();
-    e.returnValue = "";
-  }
-}
-
-watch(displayKats, (curr) => {
-  if (!selectedKategori.value || !curr.find((k) => k.id === selectedKategori.value)) {
-    const first = curr[0] ?? null;
-    selectedKategori.value = first?.id ?? null;
-    selectedUmur.value = first?.autoAge ? first.min : null;
-  }
-});
 
 const selectedKat = computed(
   () => displayKats.value.find((k) => k.id === selectedKategori.value) || null
@@ -147,64 +118,120 @@ const ages = computed(() => {
   return arr;
 });
 const skipUmur = computed(() => selectedKat.value?.autoAge ?? false);
-// Field mode = render number input instead of chip grid. Used when
-// kategori range is wide (e.g. Dewasa 18+) and a chip grid would
-// render 50+ buttons. Admin picks this per-kategori in /admin/pengaturan.
-const useFieldInput = computed(() =>
-  !skipUmur.value && selectedKat.value?.inputMode === "field"
+const useFieldInput = computed(
+  () => !skipUmur.value && selectedKat.value?.inputMode === "field"
 );
-// Live age validation: only count as "valid" if value is within range
-const umurError = computed(() => {
-  if (skipUmur.value) return "";
-  if (!isUmurSet.value) return "";
+
+const umurRangeError = computed(() => {
+  if (skipUmur.value || !isUmurSet.value) return "";
   const val = selectedUmur.value as number;
   if (useFieldInput.value && selectedKat.value) {
-    if (val < selectedKat.value.min) {
-      return `Minimal ${selectedKat.value.min} tahun`;
-    }
+    if (val < selectedKat.value.min) return `Minimal ${selectedKat.value.min} tahun`;
     if (selectedKat.value.max < 999 && val > selectedKat.value.max) {
       return `Maksimal ${selectedKat.value.max} tahun`;
     }
   }
   return "";
 });
+// Only display field-mode error after blur or once user enters a value outside max,
+// preventing premature red flash while typing "1" on the way to "15".
+const visibleUmurError = computed(() => {
+  if (!umurRangeError.value) return "";
+  if (umurTouched.value) return umurRangeError.value;
+  if (
+    selectedKat.value &&
+    selectedKat.value.max < 999 &&
+    isUmurSet.value &&
+    (selectedUmur.value as number) > selectedKat.value.max
+  ) {
+    return umurRangeError.value;
+  }
+  return "";
+});
 
-function selectKategori(id: string) {
-  const sameKategori = selectedKategori.value === id;
-  selectedKategori.value = id;
-  const kat = displayKats.value.find((k) => k.id === id);
+const umurComplete = computed(
+  () => skipUmur.value || (isUmurSet.value && !umurRangeError.value)
+);
+const identityComplete = computed(() => namaValid.value && jenisKelamin.value !== "");
+
+const progressTotal = computed(() => (skipUmur.value ? 2 : 3));
+const progressSteps = computed(() => {
+  let done = 0;
+  if (selectedKategori.value) done++;
+  if (!skipUmur.value && umurComplete.value) done++;
+  if (identityComplete.value) done++;
+  return done;
+});
+
+const canSubmit = computed(
+  () =>
+    !submitting.value &&
+    !!selectedKategori.value &&
+    umurComplete.value &&
+    identityComplete.value
+);
+
+const hasUnsavedChanges = computed(
+  () => !submitSuccess.value && (nama.value.trim().length > 0 || userPickedUmur.value)
+);
+
+function beforeUnloadHandler(e: BeforeUnloadEvent) {
+  if (hasUnsavedChanges.value && !submitting.value) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+}
+
+onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("beforeunload", beforeUnloadHandler);
+  }
+});
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("beforeunload", beforeUnloadHandler);
+  }
+});
+
+onBeforeRouteLeave(() => {
+  if (hasUnsavedChanges.value && !submitting.value && typeof window !== "undefined") {
+    return window.confirm("Data pendaftaran yang sudah diisi belum terkirim. Yakin ingin keluar?");
+  }
+  return true;
+});
+
+watch(
+  displayKats,
+  (curr) => {
+    if (!selectedKategori.value || !curr.find((k) => k.id === selectedKategori.value)) {
+      const first = curr[0] ?? null;
+      selectedKategori.value = first?.id ?? null;
+      selectedUmur.value = first?.autoAge ? first.min : null;
+      if (first?.id === "k_dewasa_p") jenisKelamin.value = "P";
+    }
+  },
+  { immediate: true }
+);
+
+function selectKategori(katId: string) {
+  selectedKategori.value = katId;
+  const kat = displayKats.value.find((k) => k.id === katId);
   if (kat) {
     selectedUmur.value = kat.autoAge ? kat.min : null;
     userPickedUmur.value = false;
-  }
-  // Auto-focus next: skip age step entirely if autoAge; otherwise focus
-  // the first interactive element of the umur step (button for chip grid,
-  // input for field-mode).
-  nextTick(() => {
-    if (kat?.autoAge) {
-      namaInputRef.value?.focus({ preventScroll: false });
-    } else if (kat?.inputMode === "field") {
-      // Field mode: focus the number input itself
-      ageFieldRef.value?.focus({ preventScroll: false });
-    } else if (!sameKategori || !isUmurSet.value) {
-      firstAgeButtonRef.value?.focus();
-      firstAgeButtonRef.value?.scrollIntoView({ behavior: "smooth", block: "center" });
-    } else {
-      namaInputRef.value?.focus();
+    umurTouched.value = false;
+    if (kat.id === "k_dewasa_p") {
+      jenisKelamin.value = "P";
     }
-  });
+  }
 }
 
 function selectUmur(a: number) {
   selectedUmur.value = a;
   userPickedUmur.value = true;
-  // Auto-focus nama input after age selection
-  nextTick(() => {
-    namaInputRef.value?.focus({ preventScroll: false });
-  });
+  umurTouched.value = true;
 }
 
-// Arrow-key navigation on age grid (roving tabindex pattern)
 function onAgeGridKeydown(e: KeyboardEvent) {
   const cols = AGE_COLS;
   const list = ages.value;
@@ -212,54 +239,85 @@ function onAgeGridKeydown(e: KeyboardEvent) {
   const currentIdx = isUmurSet.value ? list.indexOf(selectedUmur.value as number) : -1;
   let nextIdx = currentIdx;
 
-  if (e.key === "ArrowRight") {
-    nextIdx = currentIdx < 0 ? 0 : Math.min(currentIdx + 1, list.length - 1);
-  } else if (e.key === "ArrowLeft") {
-    nextIdx = currentIdx < 0 ? 0 : Math.max(currentIdx - 1, 0);
-  } else if (e.key === "ArrowDown") {
-    nextIdx = currentIdx < 0 ? 0 : Math.min(currentIdx + cols, list.length - 1);
-  } else if (e.key === "ArrowUp") {
-    nextIdx = currentIdx < 0 ? 0 : Math.max(currentIdx - cols, 0);
-  } else if (e.key === "Home") {
-    nextIdx = 0;
-  } else if (e.key === "End") {
-    nextIdx = list.length - 1;
-  } else {
-    return;
-  }
+  if (e.key === "ArrowRight") nextIdx = currentIdx < 0 ? 0 : Math.min(currentIdx + 1, list.length - 1);
+  else if (e.key === "ArrowLeft") nextIdx = currentIdx < 0 ? 0 : Math.max(currentIdx - 1, 0);
+  else if (e.key === "ArrowDown") nextIdx = currentIdx < 0 ? 0 : Math.min(currentIdx + cols, list.length - 1);
+  else if (e.key === "ArrowUp") nextIdx = currentIdx < 0 ? 0 : Math.max(currentIdx - cols, 0);
+  else if (e.key === "Home") nextIdx = 0;
+  else if (e.key === "End") nextIdx = list.length - 1;
+  else return;
+
   e.preventDefault();
   const nextAge = list[nextIdx];
   if (nextAge !== undefined) {
     selectedUmur.value = nextAge;
     userPickedUmur.value = true;
-    // Focus the corresponding button
     nextTick(() => {
-      const btn = ageGridRef.value?.querySelector<HTMLButtonElement>(
-        `button[data-age="${nextAge}"]`
-      );
-      btn?.focus();
+      ageGridRef.value?.querySelector<HTMLButtonElement>(`button[data-age="${nextAge}"]`)?.focus();
     });
   }
 }
 
+function onGenderKeydown(e: KeyboardEvent) {
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+    e.preventDefault();
+    jenisKelamin.value = "P";
+  } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+    e.preventDefault();
+    jenisKelamin.value = "L";
+  }
+}
+
+function scrollErrorIntoView() {
+  nextTick(() => {
+    errorBannerRef.value?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+}
+
 async function submit() {
   if (submitting.value) return;
-  // Mark nama as touched so any error appears immediately
   namaTouched.value = true;
-  if (!namaValid.value) {
-    error.value = "Nama belum valid — perbaiki dulu";
-    namaInputRef.value?.focus();
+  umurTouched.value = true;
+  jkTouched.value = true;
+  error.value = "";
+
+  if (!selectedKategori.value) {
+    error.value = "Pilih kategori peserta terlebih dahulu";
+    scrollErrorIntoView();
     return;
   }
-  if (!selectedKategori.value) { error.value = "Pilih kategori dulu"; return; }
-  if (!skipUmur.value && !isUmurSet.value) { error.value = "Pilih umur dulu"; return; }
-  if (!skipUmur.value && umurError.value) { error.value = umurError.value; return; }
+  if (!skipUmur.value && !isUmurSet.value) {
+    error.value = "Pilih atau isi umur peserta terlebih dahulu";
+    ageFieldRef.value?.focus();
+    scrollErrorIntoView();
+    return;
+  }
+  if (!skipUmur.value && umurRangeError.value) {
+    error.value = umurRangeError.value;
+    ageFieldRef.value?.focus();
+    scrollErrorIntoView();
+    return;
+  }
+  if (!namaValid.value) {
+    error.value = namaError.value || "Nama lengkap belum valid";
+    namaInputRef.value?.focus();
+    scrollErrorIntoView();
+    return;
+  }
+  if (!jenisKelamin.value) {
+    error.value = "Pilih jenis kelamin (Laki-laki atau Perempuan)";
+    scrollErrorIntoView();
+    return;
+  }
+
   submitting.value = true;
-  error.value = "";
   try {
-    const realKategoriId = selectedKategori.value === VIRTUAL_ANAK_ID
-      ? (jenisKelamin.value === "L" ? "k_anak_l" : "k_anak_p")
-      : selectedKategori.value!;
+    const realKategoriId =
+      selectedKategori.value === VIRTUAL_ANAK_ID
+        ? jenisKelamin.value === "L"
+          ? "k_anak_l"
+          : "k_anak_p"
+        : selectedKategori.value!;
     const finalUmur = skipUmur.value
       ? (selectedKat.value?.min ?? 0)
       : (selectedUmur.value as number);
@@ -273,15 +331,12 @@ async function submit() {
         lombaId: lomba.value!.id,
       },
     });
-    // Clear dirty state so beforeunload doesn't fire on navigation
+    submitSuccess.value = true;
     if (typeof window !== "undefined") {
       window.removeEventListener("beforeunload", beforeUnloadHandler);
     }
-    await navigateTo(`/pendaftaran/sukses?nomor=${res.nomor}`);
+    await navigateTo(`/pendaftaran/sukses?nomor=${encodeURIComponent(res.nomor)}`);
   } catch (e: unknown) {
-    // Surface the real server error message instead of generic "Gagal mendaftar".
-    // ofetch ($fetch) attaches server's `statusMessage` to e.data.statusMessage
-    // when the response is JSON with a `statusMessage` field (h3 convention).
     const err = e as {
       data?: { statusMessage?: string; message?: string; data?: { issues?: Array<{ message: string }> } };
       statusMessage?: string;
@@ -294,7 +349,8 @@ async function submit() {
       err.statusMessage ||
       err.data?.message ||
       err.message ||
-      "Gagal mendaftar";
+      "Gagal mengirim pendaftaran. Silakan coba lagi.";
+    scrollErrorIntoView();
   } finally {
     submitting.value = false;
   }
@@ -302,276 +358,363 @@ async function submit() {
 </script>
 
 <template>
-  <!-- Loading state: form skeleton shown immediately while useFetch
-       resolves (lazy: true di script setup). Tanpa ini, page blank
-       1-2s (Neon cold start), user bingung. Dengan skeleton + spinner,
-       user lihat "Memuat..." dalam ~50ms, form nyusul. -->
-  <div v-if="fetchError" class="form-page flex items-center justify-center min-h-[60vh] p-6">
-    <div class="text-center">
-      <i class="fas fa-circle-exclamation text-4xl text-red-500 mb-3" />
-      <p class="text-sm text-gray-700">Gagal memuat form pendaftaran.</p>
-      <button type="button" class="mt-3 px-4 py-2 bg-[#E11D1D] text-white text-sm rounded-lg" @click="() => refresh()">
-        Coba lagi
-      </button>
-    </div>
-  </div>
-  <div v-else-if="!lomba" class="form-page flex flex-col items-center justify-center min-h-[60vh] p-6">
-    <div class="skeleton-spinner" aria-hidden="true" />
-    <p class="mt-4 text-sm text-gray-600">Memuat form…</p>
-  </div>
-  <div v-else class="form-page">
+  <div class="form-page">
+    <!-- Persistent Sticky Header across Loading, Error, and Active Form -->
     <header class="form-header">
       <div class="header-content">
-        <NuxtLink :to="`/lomba/${lomba.id}`" class="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center" aria-label="Kembali ke detail lomba">
-          <i class="fas fa-arrow-left" />
+        <NuxtLink
+          :to="lomba ? `/lomba/${lomba.id}` : '/'"
+          class="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center flex-shrink-0 transition-colors"
+          :aria-label="lomba ? 'Kembali ke detail lomba' : 'Kembali ke daftar lomba'"
+        >
+          <i class="fas fa-arrow-left" aria-hidden="true" />
         </NuxtLink>
-        <h2 class="text-base font-bold">Form Pendaftaran</h2>
-        <div class="ml-auto text-[11px] font-mono bg-white/20 px-2 py-0.5 rounded-full" aria-live="polite">
+        <div class="min-w-0 flex-1">
+          <h1 class="text-base font-extrabold text-white leading-tight truncate">Form Pendaftaran</h1>
+          <div v-if="lomba" class="text-[11px] text-white/85 font-semibold truncate">{{ lomba.nama }}</div>
+        </div>
+        <div
+          v-if="lomba"
+          class="ml-auto text-xs font-extrabold font-mono bg-white/20 border border-white/25 px-2.5 py-1 rounded-full flex-shrink-0"
+          aria-live="polite"
+        >
           {{ progressSteps }}/{{ progressTotal }}
         </div>
       </div>
     </header>
 
-    <main class="form-body">
-      <div class="form-intro anim-fade-up">
-        <div class="text-3xl mb-1">{{ lomba.emoji }}</div>
+    <!-- Error State (with real server reason + escape link) -->
+    <main v-if="fetchError" class="form-body flex items-center justify-center">
+      <div class="bg-white border border-red-200 rounded-2xl p-6 sm:p-8 text-center shadow-sm max-w-md w-full">
+        <div class="w-14 h-14 rounded-2xl bg-red-50 text-primary flex items-center justify-center mx-auto mb-3 text-2xl" aria-hidden="true">
+          <i class="fas fa-lock" />
+        </div>
+        <h2 class="text-lg font-extrabold text-[#111827] mb-1.5">Pendaftaran Tidak Tersedia</h2>
+        <p class="text-sm text-[#4B5563] mb-5 leading-relaxed">{{ fetchErrorMessage }}</p>
+        <div class="flex flex-col sm:flex-row gap-2 justify-center">
+          <NuxtLink to="/" class="btn btn-primary btn-sm no-underline">
+            <i class="fas fa-house" aria-hidden="true" />
+            <span>Kembali ke Daftar Lomba</span>
+          </NuxtLink>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="pending" @click="() => refresh()">
+            <i class="fas fa-rotate-right" aria-hidden="true" />
+            <span>Coba Lagi</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Shimmer Skeleton Loading State -->
+    <main v-else-if="!lomba" class="form-body space-y-5">
+      <div class="bg-white border border-[#E6E9EF] rounded-2xl p-5 flex flex-col items-center gap-2.5">
+        <div class="w-12 h-12 shimmer-box rounded-xl" />
+        <div class="h-5 w-44 shimmer-box" />
+        <div class="h-3.5 w-60 shimmer-box" />
+      </div>
+      <div class="bg-white border border-[#E6E9EF] rounded-2xl p-5 space-y-3">
+        <div class="h-5 w-36 shimmer-box rounded-full" />
+        <div class="h-16 w-full shimmer-box rounded-xl" />
+        <div class="h-16 w-full shimmer-box rounded-xl" />
+      </div>
+      <div class="bg-white border border-[#E6E9EF] rounded-2xl p-5 space-y-3">
+        <div class="h-5 w-32 shimmer-box rounded-full" />
+        <div class="grid grid-cols-5 gap-2">
+          <div v-for="n in 5" :key="n" class="h-11 shimmer-box rounded-lg" />
+        </div>
+      </div>
+    </main>
+
+    <!-- Active Form -->
+    <main v-else class="form-body space-y-5">
+      <!-- Lomba Intro Card -->
+      <div class="form-intro !mb-0">
+        <div class="text-4xl mb-1.5" aria-hidden="true">{{ lomba.emoji }}</div>
         <strong>{{ lomba.nama }}</strong>
-        <div class="mt-1 text-[12px]">Semua usia · Kapasitas tanpa batas · Gratis</div>
+        <div class="mt-1 text-xs text-[#4B5563] font-medium">{{ introSubtitle }}</div>
       </div>
 
       <!-- Stepper -->
-      <div class="stepper anim-fade-up" style="animation-delay: 80ms">
+      <div class="stepper !mb-0" aria-label="Tahapan pendaftaran">
         <div :class="['stepper-item', selectedKategori ? 'completed' : 'active']">
-          <div class="stepper-circle">{{ selectedKategori ? '✓' : '1' }}</div>
+          <div class="stepper-circle">{{ selectedKategori ? "✓" : "1" }}</div>
           <div class="stepper-label">Kategori</div>
         </div>
-        <div v-if="!skipUmur" :class="['stepper-item', isUmurSet && !umurError ? 'completed' : (selectedKategori ? 'active' : '')]">
-          <div class="stepper-circle">{{ isUmurSet && !umurError ? '✓' : '2' }}</div>
+        <div v-if="!skipUmur" :class="['stepper-item', umurComplete ? 'completed' : selectedKategori ? 'active' : '']">
+          <div class="stepper-circle">{{ umurComplete ? "✓" : "2" }}</div>
           <div class="stepper-label">Umur</div>
         </div>
-        <div :class="['stepper-item', namaValid ? 'completed' : ((isUmurSet && !umurError) || skipUmur ? 'active' : '')]">
-          <div class="stepper-circle">{{ namaValid ? '✓' : (skipUmur ? '2' : '3') }}</div>
+        <div :class="['stepper-item', identityComplete ? 'completed' : umurComplete ? 'active' : '']">
+          <div class="stepper-circle">{{ identityComplete ? "✓" : skipUmur ? "2" : "3" }}</div>
           <div class="stepper-label">Identitas</div>
         </div>
       </div>
 
-      <div class="step-badge anim-fade-up" style="animation-delay: 120ms">
-        <i :class="['fas', selectedKategori ? 'fa-check' : 'fa-1']" /> {{ selectedKategori ? 'Selesai' : 'Langkah 1' }} · Pilih Kategori
-      </div>
-      <div class="mb-4">
-        <label class="label">Kategori Peserta <span class="text-primary">*</span></label>
-        <div class="flex flex-col gap-2">
+      <!-- STEP 1: Kategori -->
+      <section class="bg-white border border-[#E6E9EF] rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div :class="['step-badge', selectedKategori ? 'is-done' : '']">
+          <i :class="['fas', selectedKategori ? 'fa-check' : 'fa-1']" aria-hidden="true" />
+          <span>{{ selectedKategori ? "Langkah 1 · Selesai" : "Langkah 1 · Pilih Kategori" }}</span>
+        </div>
+        <h2 class="text-sm font-extrabold text-[#111827] mb-3">
+          Kategori Peserta <span class="text-primary">*</span>
+        </h2>
+        <div class="flex flex-col gap-2.5">
           <button
             v-for="k in displayKats"
             :key="k.id"
             type="button"
-            class="w-full px-4 py-3 border-2 rounded-xl text-sm font-semibold text-left flex items-center gap-3 transition-all cursor-pointer"
-            :class="selectedKategori === k.id ? 'bg-primary-light border-primary text-primary shadow-sm' : 'bg-white border-[#E5E7EB] text-[#1F2937] hover:border-primary'"
-            @click="selectKategori(k.id)"
+            class="w-full px-4 py-3 border-2 rounded-xl text-sm font-bold text-left flex items-center gap-3 transition-all cursor-pointer"
+            :class="
+              selectedKategori === k.id
+                ? 'bg-[#FFF5F5] border-primary text-[#9D1010] shadow-sm'
+                : 'bg-white border-[#E5E7EB] text-[#111827] hover:border-primary/50'
+            "
             :aria-pressed="selectedKategori === k.id"
+            @click="selectKategori(k.id)"
           >
-            <div :class="['w-10 h-10 rounded-full flex items-center justify-center text-lg flex-shrink-0 transition-all', selectedKategori === k.id ? 'bg-primary text-white scale-110' : 'bg-[#F9FAFB] text-[#6B7280]']">
+            <div
+              :class="[
+                'w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 transition-all',
+                selectedKategori === k.id ? 'bg-primary text-white shadow-sm' : 'bg-[#F3F4F6] text-[#4B5563]',
+              ]"
+              aria-hidden="true"
+            >
               {{ KAT_ICON[k.icon] || DEFAULT_KAT_ICON }}
             </div>
             <div class="flex-1 min-w-0">
-              <div class="font-bold">{{ k.nama }}</div>
-              <div :class="['text-[11px] font-normal', selectedKategori === k.id ? 'text-primary-dark' : 'text-[#6B7280]']">
-                {{ k.autoAge ? `Usia ${k.min}+ tahun · otomatis` : `Usia ${k.min}-${k.max} tahun` }}
+              <div class="font-extrabold text-sm">{{ k.nama }}</div>
+              <div :class="['text-xs font-medium mt-0.5', selectedKategori === k.id ? 'text-[#9D1010]' : 'text-[#4B5563]']">
+                {{ k.autoAge ? `Usia ${k.min}+ tahun · otomatis` : `Usia ${formatAgeRange(k.min, k.max)}` }}
               </div>
             </div>
-            <div :class="['w-6 h-6 rounded-full flex items-center justify-center text-[12px] flex-shrink-0 transition-all', selectedKategori === k.id ? 'bg-primary text-white' : 'border-2 border-[#D1D5DB] text-transparent']">
+            <div
+              :class="[
+                'w-6 h-6 rounded-full flex items-center justify-center text-xs flex-shrink-0 transition-all',
+                selectedKategori === k.id ? 'bg-primary text-white' : 'border-2 border-[#CBD5E1] text-transparent',
+              ]"
+              aria-hidden="true"
+            >
               <i class="fas fa-check" />
             </div>
           </button>
         </div>
-      </div>
+      </section>
 
-      <template v-if="!skipUmur">
-        <div class="step-badge anim-fade-up" style="animation-delay: 140ms">
-          <i :class="['fas', isUmurSet && !umurError ? 'fa-check' : 'fa-2']" /> {{ isUmurSet && !umurError ? 'Selesai' : 'Langkah 2' }} · Pilih Umur
+      <!-- STEP 2: Umur (when not autoAge) -->
+      <section v-if="!skipUmur" class="bg-white border border-[#E6E9EF] rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div :class="['step-badge', umurComplete ? 'is-done' : selectedKategori ? '' : 'is-idle']">
+          <i :class="['fas', umurComplete ? 'fa-check' : 'fa-2']" aria-hidden="true" />
+          <span>{{ umurComplete ? "Langkah 2 · Selesai" : "Langkah 2 · Pilih Umur" }}</span>
         </div>
-        <div class="mb-4">
-          <label class="label">Umur <span class="text-primary">*</span></label>
-          <!-- Field mode (admin set inputMode="field"): number input.
-               Used when range is wide (e.g. Dewasa 18+) and a chip grid
-               would render too many buttons. -->
-          <div v-if="useFieldInput">
-            <input
-              ref="ageFieldRef"
-              v-model.number="selectedUmur"
-              type="number"
-              inputmode="numeric"
-              :min="selectedKat?.min"
-              :max="selectedKat && selectedKat.max < 999 ? selectedKat.max : undefined"
-              :placeholder="selectedKat ? `${selectedKat.min}–${selectedKat.max < 999 ? selectedKat.max : '∞'} tahun` : ''"
-              :aria-invalid="!!umurError"
-              :aria-describedby="umurError ? 'umur-hint' : 'umur-help'"
-              class="input text-center text-lg font-bold"
-              :class="umurError ? 'input-error' : ''"
-              @input="userPickedUmur = true"
-              @keydown.enter="canSubmit && submit()"
-            />
-            <div v-if="umurError" id="umur-hint" class="field-hint is-error mt-1.5">
-              <i class="fas fa-exclamation-triangle" /> {{ umurError }}
-            </div>
-            <div v-else-if="selectedKat" id="umur-help" class="text-[11px] text-[#6B7280] text-center mt-2">
-              Rentang <strong>{{ selectedKat.min }}</strong>–<strong>{{ selectedKat.max < 999 ? selectedKat.max : 'tanpa batas' }}</strong> tahun untuk <strong>{{ selectedKat.nama }}</strong>
-            </div>
+
+        <label :for="useFieldInput ? 'umur-field' : undefined" class="block text-sm font-extrabold text-[#111827] mb-3">
+          Umur Peserta <span class="text-primary">*</span>
+        </label>
+
+        <div v-if="useFieldInput">
+          <input
+            id="umur-field"
+            ref="ageFieldRef"
+            v-model.number="selectedUmur"
+            type="number"
+            inputmode="numeric"
+            :min="selectedKat?.min"
+            :max="selectedKat && selectedKat.max < 999 ? selectedKat.max : undefined"
+            :placeholder="selectedKat ? `Contoh: ${selectedKat.min}` : 'Masukkan umur'"
+            :aria-invalid="!!visibleUmurError"
+            :aria-describedby="visibleUmurError ? 'umur-hint' : 'umur-help'"
+            class="input text-center text-lg font-extrabold"
+            :class="visibleUmurError ? 'input-error' : umurComplete ? 'input-success' : ''"
+            @input="userPickedUmur = true"
+            @blur="umurTouched = true"
+            @keydown.enter="canSubmit && submit()"
+          />
+          <div v-if="visibleUmurError" id="umur-hint" class="field-hint is-error mt-1.5">
+            <i class="fas fa-triangle-exclamation" aria-hidden="true" /> {{ visibleUmurError }}
           </div>
-          <!-- Button mode (default): chip grid with keyboard nav -->
+          <div v-else-if="selectedKat" id="umur-help" class="text-xs text-[#4B5563] text-center mt-2">
+            Rentang usia <strong>{{ formatAgeRange(selectedKat.min, selectedKat.max) }}</strong> untuk kategori <strong>{{ selectedKat.nama }}</strong>
+          </div>
+        </div>
+
+        <template v-else>
           <div
-            v-else
             ref="ageGridRef"
-            class="grid grid-cols-5 gap-1.5"
+            class="grid grid-cols-5 gap-2"
             role="radiogroup"
-            aria-label="Pilih umur"
+            aria-label="Pilih umur peserta"
             @keydown="onAgeGridKeydown"
           >
             <button
               v-for="(a, idx) in ages"
               :key="a"
-              :ref="(el) => { if (idx === 0) firstAgeButtonRef = el as HTMLButtonElement | null; }"
               :data-age="a"
               type="button"
               role="radio"
               :aria-checked="selectedUmur === a"
               :tabindex="selectedUmur === a || (!isUmurSet && idx === 0) ? 0 : -1"
-              class="py-3 border-2 rounded-xl text-sm font-bold text-center min-h-[44px] transition-all cursor-pointer"
-              :class="selectedUmur === a ? 'bg-primary border-primary text-white shadow-sm' : 'bg-white border-[#E5E7EB] text-[#1F2937] hover:border-primary focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary-light'"
+              class="py-2.5 border-2 rounded-[10px] text-sm font-extrabold text-center min-h-[44px] transition-all cursor-pointer tabular-nums"
+              :class="
+                selectedUmur === a
+                  ? 'bg-primary border-primary text-white shadow-sm'
+                  : 'bg-white border-[#D8DDE6] text-[#111827] hover:border-primary'
+              "
               @click="selectUmur(a)"
-            >{{ a }}</button>
+            >
+              {{ a }}
+            </button>
           </div>
-          <div v-if="!useFieldInput && selectedKat" class="text-[11px] text-[#6B7280] text-center mt-2">
-            <strong class="text-primary">{{ ages.length }}</strong> tombol umur untuk <strong>{{ selectedKat.nama }}</strong> ({{ selectedKat.min }}-{{ selectedKat.max }} tahun)
+          <div v-if="selectedKat" class="text-xs text-[#4B5563] text-center mt-2.5">
+            Pilih usia peserta untuk kategori <strong>{{ selectedKat.nama }}</strong> ({{ formatAgeRange(selectedKat.min, selectedKat.max) }})
           </div>
-        </div>
-      </template>
+        </template>
+      </section>
 
-      <div v-else-if="selectedKat" class="notice notice-info mb-4 anim-fade-up" style="animation-delay: 140ms">
-        <i class="fas fa-circle-info" />
+      <div v-else-if="selectedKat" class="notice notice-info">
+        <i class="fas fa-circle-info" aria-hidden="true" />
+        <div class="text-xs sm:text-sm">
+          <strong>Kategori {{ selectedKat.nama }}:</strong> tidak perlu memilih umur — otomatis tercatat {{ selectedKat.min }}+ tahun.
+        </div>
+      </div>
+
+      <!-- STEP 3: Identitas -->
+      <section class="bg-white border border-[#E6E9EF] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
         <div>
-          <strong>Kategori {{ selectedKat.nama }}:</strong> tidak perlu pilih umur. Peserta akan otomatis tercatat dengan usia minimum kategori ({{ selectedKat.min }} tahun ke atas).
-        </div>
-      </div>
-
-      <div class="step-badge anim-fade-up" style="animation-delay: 160ms" :style="{ background: '#DCFCE7', color: '#15803D' }">
-        <i :class="['fas', skipUmur ? 'fa-2' : 'fa-3']" /> Langkah {{ skipUmur ? 2 : 3 }} · Isi Identitas
-      </div>
-
-      <div class="mb-4">
-        <label class="label" for="nama">Nama Lengkap <span class="text-primary">*</span></label>
-        <div
-          :class="['input-with-icon', { 'has-success': namaHasSuccess, 'has-error': namaHasError }]"
-        >
-          <input
-            id="nama"
-            ref="namaInputRef"
-            v-model="nama"
-            type="text"
-            placeholder="Contoh: Budi Santoso"
-            class="input"
-            :class="{ 'input-error': namaHasError, 'input-success': namaHasSuccess }"
-            :maxlength="NAMA_MAX + 10"
-            autocomplete="name"
-            autocapitalize="words"
-            spellcheck="false"
-            :aria-invalid="namaHasError"
-            :aria-describedby="namaHasError ? 'nama-hint' : 'nama-helper'"
-            @blur="namaTouched = true"
-            @input="namaTouched = true"
-            @keydown.enter="canSubmit && submit()"
-          />
-          <div
-            :class="['input-icon', namaHasError ? 'is-error' : namaHasSuccess ? 'is-success' : 'is-hidden']"
-            aria-hidden="true"
-          >
-            <i :class="['fas', namaHasError ? 'fa-circle-exclamation' : 'fa-circle-check']" />
+          <div :class="['step-badge', identityComplete ? 'is-done' : umurComplete ? '' : 'is-idle']">
+            <i :class="['fas', identityComplete ? 'fa-check' : skipUmur ? 'fa-2' : 'fa-3']" aria-hidden="true" />
+            <span>{{ identityComplete ? `Langkah ${skipUmur ? 2 : 3} · Selesai` : `Langkah ${skipUmur ? 2 : 3} · Isi Identitas` }}</span>
           </div>
+          <h2 class="text-sm font-extrabold text-[#111827]">Data Peserta</h2>
         </div>
-        <div
-          :id="namaHasError ? 'nama-hint' : 'nama-helper'"
-          :class="['field-hint', namaHasError ? 'is-error' : namaHasSuccess ? 'is-success' : '']"
-        >
-          <template v-if="namaHasError">
-            <i class="fas fa-exclamation-triangle" /> {{ namaError }}
-          </template>
-          <template v-else-if="namaHasSuccess">
-            <i class="fas fa-check" /> Terlihat bagus!
-          </template>
-          <template v-else>
-            <span>Sesuai KTP / Kartu Keluarga</span>
-            <span class="ml-auto char-counter" :class="charCounterClass">
-              {{ namaLen }} / {{ NAMA_MAX }}
-            </span>
-          </template>
-        </div>
-      </div>
 
-      <div class="mb-4">
-        <label class="label">Jenis Kelamin <span class="text-primary">*</span></label>
-        <div class="radio-group">
-          <div
-            :class="['radio-option', jenisKelamin === 'L' ? 'active' : '']"
-            role="radio"
-            :aria-checked="jenisKelamin === 'L'"
-            tabindex="0"
-            @click="jenisKelamin = 'L'"
-            @keyup.enter="jenisKelamin = 'L'"
-            @keydown.space.prevent="jenisKelamin = 'L'"
-          >
-            <i class="fas fa-mars" /> Laki-laki
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label class="label !mb-0" for="nama">
+              Nama Lengkap <span class="text-primary">*</span>
+            </label>
+            <span class="char-counter" :class="charCounterClass">{{ namaLen }} / {{ NAMA_MAX }}</span>
+          </div>
+          <div :class="['input-with-icon', { 'has-success': namaHasSuccess, 'has-error': namaHasError }]">
+            <input
+              id="nama"
+              ref="namaInputRef"
+              v-model="nama"
+              type="text"
+              placeholder="Contoh: Budi Santoso"
+              class="input"
+              :class="{ 'input-error': namaHasError, 'input-success': namaHasSuccess }"
+              :maxlength="NAMA_MAX + 10"
+              autocomplete="name"
+              autocapitalize="words"
+              spellcheck="false"
+              :aria-invalid="namaHasError"
+              :aria-describedby="namaHasError ? 'nama-hint' : 'nama-helper'"
+              @blur="namaTouched = true"
+              @input="(namaValid || namaLen > NAMA_MAX) && (namaTouched = true)"
+              @keydown.enter="canSubmit && submit()"
+            />
+            <div
+              :class="['input-icon', namaHasError ? 'is-error' : namaHasSuccess ? 'is-success' : 'is-hidden']"
+              aria-hidden="true"
+            >
+              <i :class="['fas', namaHasError ? 'fa-circle-exclamation' : 'fa-circle-check']" />
+            </div>
           </div>
           <div
-            :class="['radio-option', jenisKelamin === 'P' ? 'active' : '']"
-            role="radio"
-            :aria-checked="jenisKelamin === 'P'"
-            tabindex="0"
-            @click="jenisKelamin = 'P'"
-            @keyup.enter="jenisKelamin = 'P'"
-            @keydown.space.prevent="jenisKelamin = 'P'"
+            :id="namaHasError ? 'nama-hint' : 'nama-helper'"
+            :class="['field-hint', namaHasError ? 'is-error' : namaHasSuccess ? 'is-success' : '']"
           >
-            <i class="fas fa-venus" /> Perempuan
+            <template v-if="namaHasError">
+              <i class="fas fa-triangle-exclamation" aria-hidden="true" />
+              <span>{{ namaError }}</span>
+            </template>
+            <template v-else-if="namaHasSuccess">
+              <i class="fas fa-check" aria-hidden="true" />
+              <span>Nama valid</span>
+            </template>
+            <template v-else>
+              <span>Tulis nama lengkap sesuai KTP / Kartu Keluarga</span>
+            </template>
           </div>
         </div>
-      </div>
 
-      <div v-if="error" class="notice notice-error mb-3 anim-fade-up" role="alert">
-        <i class="fas fa-exclamation-triangle" />
+        <div>
+          <span id="jk-label" class="label">Jenis Kelamin <span class="text-primary">*</span></span>
+          <div
+            class="radio-group"
+            role="radiogroup"
+            aria-labelledby="jk-label"
+            @keydown="onGenderKeydown"
+          >
+            <button
+              type="button"
+              :class="['radio-option', jenisKelamin === 'L' ? 'active' : '']"
+              role="radio"
+              :aria-checked="jenisKelamin === 'L'"
+              @click="jenisKelamin = 'L'; jkTouched = true"
+            >
+              <i class="fas fa-mars" aria-hidden="true" />
+              <span>Laki-laki</span>
+            </button>
+            <button
+              type="button"
+              :class="['radio-option', jenisKelamin === 'P' ? 'active' : '']"
+              role="radio"
+              :aria-checked="jenisKelamin === 'P'"
+              @click="jenisKelamin = 'P'; jkTouched = true"
+            >
+              <i class="fas fa-venus" aria-hidden="true" />
+              <span>Perempuan</span>
+            </button>
+          </div>
+          <div v-if="jkTouched && !jenisKelamin" class="field-hint is-error">
+            <i class="fas fa-triangle-exclamation" aria-hidden="true" />
+            <span>Pilih salah satu jenis kelamin</span>
+          </div>
+        </div>
+      </section>
+
+      <div v-if="error" ref="errorBannerRef" class="notice notice-error" role="alert">
+        <i class="fas fa-triangle-exclamation" aria-hidden="true" />
         <div>{{ error }}</div>
       </div>
 
-      <!-- Desktop / non-sticky submit (always visible at end of form) -->
+      <!-- Submit button (stays interactive when fields incomplete so clicking reveals exact missing field) -->
       <button
-        :disabled="submitting || !canSubmit"
-        class="btn btn-primary btn-block disabled:opacity-60 disabled:cursor-not-allowed mt-2"
-        :class="{ 'anim-pulse-glow': canSubmit && !submitting }"
+        type="button"
+        :disabled="submitting"
+        class="btn btn-primary btn-block"
+        :class="canSubmit && !submitting ? '' : 'opacity-80'"
         @click="submit"
       >
-        <template v-if="submitting"><i class="fas fa-spinner fa-spin" /> Mengirim...</template>
-        <template v-else><i class="fas fa-paper-plane" /> Kirim Pendaftaran</template>
+        <i class="fas" :class="submitting ? 'fa-spinner fa-spin' : 'fa-paper-plane'" aria-hidden="true" />
+        <span>{{ submitting ? "Mengirim pendaftaran..." : "Kirim Pendaftaran" }}</span>
       </button>
     </main>
 
-    <!-- Sticky submit bar — appears once all required steps complete (mobile) -->
+    <!-- Sticky submit bar (mobile) — only shows after user consciously selects kategori, umur, nama, AND jenis kelamin -->
     <Teleport to="body">
       <Transition name="slide-up">
         <div v-if="canSubmit && !submitting" class="form-progress md:hidden">
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 max-w-[600px] mx-auto">
             <div class="flex-1 min-w-0">
-              <div class="text-[10px] text-[#6B7280] font-bold uppercase tracking-wide">Siap kirim</div>
-              <div class="text-sm font-bold text-[#1F2937] truncate">
-                {{ nama || "..." }}
+              <div class="text-[11px] text-[#15803D] font-bold flex items-center gap-1">
+                <i class="fas fa-circle-check text-[10px]" aria-hidden="true" /> Siap dikirim
+              </div>
+              <div class="text-sm font-extrabold text-[#111827] truncate">
+                {{ nama.trim() }}
                 <span class="text-[#6B7280] font-normal">·</span>
-                {{ skipUmur ? selectedKat?.nama : `Umur ${selectedUmur} tahun` }}
+                {{ jenisKelamin === "L" ? "L" : "P" }}, {{ skipUmur ? selectedKat?.nama : `${selectedUmur} th` }}
               </div>
             </div>
             <button
               type="button"
-              class="btn btn-primary !py-2.5 !px-4 !text-[13px] flex-shrink-0"
+              class="btn btn-primary !py-2.5 !px-4 !text-xs flex-shrink-0"
               :disabled="submitting"
               @click="submit"
             >
-              <i class="fas fa-paper-plane" /> Kirim
+              <i class="fas fa-paper-plane" aria-hidden="true" />
+              <span>Kirim</span>
             </button>
           </div>
         </div>
@@ -583,7 +726,7 @@ async function submit() {
 <style scoped>
 .slide-up-enter-active,
 .slide-up-leave-active {
-  transition: transform 0.25s ease-out;
+  transition: transform 0.24s ease-out;
 }
 .slide-up-enter-from,
 .slide-up-leave-to {
@@ -594,20 +737,5 @@ async function submit() {
   .slide-up-leave-active {
     transition: none;
   }
-}
-
-/* Skeleton spinner — visible ~50ms (saat useFetch lazy: true fetch di
-   background), form nyusul ~1-1.3s kemudian. User lihat "Memuat..."
-   bukan blank page, dramatically improves perceived speed. */
-.skeleton-spinner {
-  width: 36px;
-  height: 36px;
-  border: 3px solid #FEE2E2;
-  border-top-color: #E11D1D;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 </style>

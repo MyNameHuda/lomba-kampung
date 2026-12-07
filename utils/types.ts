@@ -26,6 +26,7 @@ export type LombaSlim = {
   deskripsi?: string | null;
   kategoriEligible: string[];
   count?: number;
+  status?: "aktif" | "selesai" | "draft";
   pendaftaranDibuka?: boolean;
   faseEnabled?: boolean;
   jadwalByKategori?: Record<

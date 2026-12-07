@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// LombaModal — Vue 3 port of app/admin/lomba/lomba-modal.tsx.
-// Form modal for create/edit lomba. Collapses k_anak_l + k_anak_p into a single "Anak" block.
+// LombaModal — responsive, accessible create/edit lomba modal.
+// Collapses k_anak_l + k_anak_p into a single "Anak" PJ & Jadwal block.
 import { displayKategoriName, dateStrToTs, tsToUtcDateStr } from "~/utils/format";
+import { pickReadableText } from "~/utils/color";
 import { APP_CONFIG } from "~/utils/constants";
 
 const props = defineProps<{
@@ -32,10 +33,6 @@ const pjByKategori = ref<Record<string, any[]>>(
 );
 const status = ref(props.editing?.status || "aktif");
 const urutan = ref(props.editing?.urutan ?? props.nextUrutan);
-// NOTE: finalisCount removed from form (2026-08-11) — finalis per kategori is
-// determined dynamically by admin picking "lolos/gugur" in Juara page, not a
-// fixed number. Backend still uses the DB column with default 5 for legacy juara
-// validation, but admin no longer needs to think about this number.
 const pendaftaranDibuka = ref(props.editing?.pendaftaranDibuka ?? true);
 const faseEnabled = ref(props.editing?.faseEnabled ?? false);
 const jadwalByKategori = ref<Record<string, any>>(
@@ -51,8 +48,15 @@ const namaInputRef = ref<HTMLInputElement | null>(null);
 function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape" && !props.saving) emit("close");
 }
-onMounted(() => window.addEventListener("keydown", onKeydown));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
+onMounted(() => {
+  window.addEventListener("keydown", onKeydown);
+  if (import.meta.client) document.body.style.overflow = "hidden";
+  nextTick(() => namaInputRef.value?.focus());
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKeydown);
+  if (import.meta.client) document.body.style.overflow = "";
+});
 
 const groups = computed(() => {
   const seen = new Map<string, { publicName: string; katIds: string[]; sampleKat?: any }>();
@@ -73,7 +77,6 @@ const groups = computed(() => {
 });
 
 const orderedKats = computed(() => {
-  // Sort by urutan so the picker shows the same order as the public page
   return [...props.kats].sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0));
 });
 
@@ -86,17 +89,17 @@ function toggleKat(id: string) {
     jadwalByKategori.value = restJ;
   } else {
     kategoriEligible.value = [...kategoriEligible.value, id];
-    // Keep collapsed sibling categories (k_anak_l <-> k_anak_p) in sync so
-    // enabling the second half inherits existing PJ + jadwal instead of hiding empty PJs.
     const siblingId = id === "k_anak_l" ? "k_anak_p" : id === "k_anak_p" ? "k_anak_l" : null;
-    const siblingPjs = siblingId && kategoriEligible.value.includes(siblingId)
-      ? pjByKategori.value[siblingId]
-      : null;
+    const siblingPjs =
+      siblingId && kategoriEligible.value.includes(siblingId)
+        ? pjByKategori.value[siblingId]
+        : null;
     pjByKategori.value = {
       ...pjByKategori.value,
-      [id]: siblingPjs && siblingPjs.length > 0
-        ? siblingPjs.map((p: any) => ({ nama: p.nama, kontak: p.kontak }))
-        : [{ nama: "", kontak: null }],
+      [id]:
+        siblingPjs && siblingPjs.length > 0
+          ? siblingPjs.map((p: any) => ({ nama: p.nama, kontak: p.kontak }))
+          : [{ nama: "", kontak: null }],
     };
     if (siblingId && jadwalByKategori.value[siblingId]) {
       const sj = jadwalByKategori.value[siblingId];
@@ -160,9 +163,21 @@ function setJadwalForGroup(katIds: string[], field: "tanggal" | "jam", value: st
   jadwalByKategori.value = next;
 }
 
+function clearJadwalForGroup(katIds: string[]) {
+  const next = { ...jadwalByKategori.value };
+  for (const katId of katIds) delete next[katId];
+  jadwalByKategori.value = next;
+}
+
 function formatRange(min: number, max: number): string {
-  if (max >= 999) return `${min} tahun ke atas`;
+  if (max >= 999) return `${min}+ tahun`;
   return `${min}–${max} tahun`;
+}
+
+function headerStyleFor(kat?: any) {
+  const bg = kat?.colorBg || "#F3F4F6";
+  const color = pickReadableText(bg, kat?.colorText);
+  return { background: bg, color };
 }
 
 function submit() {
@@ -174,14 +189,14 @@ function submit() {
     return;
   }
   if (kategoriEligible.value.length === 0) {
-    err.value = "Pilih minimal 1 kategori";
+    err.value = "Pilih minimal 1 kategori lomba";
     return;
   }
   for (const katId of kategoriEligible.value) {
     const list = pjByKategori.value[katId] || [];
     const name = displayKategoriName(katId, props.kats.find((k) => k.id === katId));
     if (list.length === 0) {
-      err.value = `Kategori "${name}" minimal 1 PJ`;
+      err.value = `Kategori "${name}" minimal memiliki 1 PJ`;
       return;
     }
     for (const pj of list) {
@@ -223,80 +238,88 @@ function submit() {
   });
 }
 
-// Status options as visual cards (icon + label + description)
 const statusOptions = [
-  { value: "aktif", label: "Aktif", icon: "fa-circle-check", desc: "Publik bisa lihat & daftar" },
-  { value: "draft", label: "Draft", icon: "fa-file-pen", desc: "Tersembunyi dari publik" },
-  { value: "selesai", label: "Selesai", icon: "fa-trophy", desc: "Lomba sudah berakhir" },
+  { value: "aktif", label: "Aktif", icon: "fa-circle-check", desc: "Tampil di publik & siap jalan" },
+  { value: "draft", label: "Draft", icon: "fa-file-pen", desc: "Disembunyikan dari publik" },
+  { value: "selesai", label: "Selesai", icon: "fa-trophy", desc: "Lomba berakhir & terkunci" },
 ];
 </script>
 
 <template>
   <Teleport to="body">
     <div
-      class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+      class="fixed inset-0 bg-slate-900/55 backdrop-blur-[2px] z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="lomba-modal-title"
       @click="!saving && emit('close')"
     >
       <div
-        class="bg-white rounded-2xl max-w-[640px] w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl"
+        class="bg-white rounded-2xl max-w-[660px] w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl border border-[#E6E9EF]"
         @click.stop
       >
         <!-- Header -->
-        <div class="px-6 py-4 border-b border-[#E5E7EB] flex items-center justify-between flex-shrink-0 bg-gradient-to-r from-primary-light to-white">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-full bg-white border-2 border-primary text-primary flex items-center justify-center text-xl">
+        <div class="px-4 sm:px-6 py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-3 flex-shrink-0 bg-gradient-to-r from-[#FFF5F5] to-white">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-xl bg-white border-2 border-primary-light shadow-sm flex items-center justify-center text-2xl flex-shrink-0" aria-hidden="true">
               {{ emoji || "🏆" }}
             </div>
-            <div>
-              <h3 class="text-base font-bold text-[#1F2937]">{{ editing ? "Edit Lomba" : "Tambah Lomba" }}</h3>
-              <p class="text-[11px] text-[#6B7280]">{{ editing ? "Ubah detail lomba ini" : "Lomba baru untuk kampung" }}</p>
+            <div class="min-w-0">
+              <h3 id="lomba-modal-title" class="text-base font-extrabold text-[#111827] truncate">
+                {{ editing ? "Edit Lomba" : "Tambah Lomba Baru" }}
+              </h3>
+              <p class="text-xs text-[#4B5563] truncate">
+                {{ editing ? "Perbarui informasi, kategori, jadwal, dan PJ" : "Lengkapi detail lomba untuk tampil di halaman warga" }}
+              </p>
             </div>
           </div>
           <button
-            class="w-9 h-9 rounded-full bg-white border border-[#E5E7EB] text-[#6B7280] flex items-center justify-center hover:bg-[#F3F4F6] hover:text-[#1F2937] transition-colors"
+            type="button"
+            :disabled="saving"
+            class="w-9 h-9 rounded-xl bg-white border border-[#E5E7EB] text-[#4B5563] flex items-center justify-center hover:bg-[#F3F4F6] hover:text-[#111827] transition-colors flex-shrink-0 disabled:opacity-45"
+            aria-label="Tutup modal"
             @click="emit('close')"
-            aria-label="Tutup"
           >
-            <i class="fas fa-xmark" />
+            <i class="fas fa-xmark" aria-hidden="true" />
           </button>
         </div>
 
         <!-- Body -->
-        <div class="p-6 overflow-y-auto space-y-6 flex-1">
-          <!-- =========================================================
-               SECTION 1: Identitas Lomba
-               ========================================================= -->
+        <div class="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1">
+          <!-- SECTION 1: Identitas -->
           <section>
-            <div class="flex items-center gap-2 mb-3">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">1</div>
-              <h4 class="text-[13px] font-bold text-[#1F2937] uppercase tracking-wide">Identitas Lomba</h4>
+            <div class="flex items-center gap-2.5 mb-3">
+              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">1</div>
+              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Identitas Lomba</h4>
             </div>
 
-            <div class="space-y-3 pl-8">
+            <div class="space-y-4 sm:pl-8">
               <div>
-                <label class="flex items-center gap-1 text-[12px] font-semibold text-[#374151] mb-1.5">
+                <label for="lm-nama" class="flex items-center gap-1 text-xs font-bold text-[#374151] mb-1.5">
                   Nama Lomba <span class="text-primary">*</span>
                 </label>
                 <input
+                  id="lm-nama"
                   ref="namaInputRef"
                   v-model="nama"
                   class="input"
+                  :class="err && !nama.trim() ? 'input-error' : ''"
                   placeholder="Contoh: Makan Kerupuk"
                   autocomplete="off"
                 />
               </div>
 
               <div>
-                <label class="block text-[12px] font-semibold text-[#374151] mb-1.5">Pilih Ikon</label>
-                <div class="grid grid-cols-8 gap-1.5">
+                <span class="block text-xs font-bold text-[#374151] mb-1.5">Pilih Ikon Lomba</span>
+                <div class="grid grid-cols-4 sm:grid-cols-8 gap-2">
                   <button
                     v-for="em in EMOJI_OPTIONS"
                     :key="em"
                     type="button"
-                    class="aspect-square text-xl border-2 rounded-lg flex items-center justify-center transition-all hover:scale-105"
-                    :class="emoji === em ? 'bg-primary-light border-primary shadow-sm' : 'bg-white border-[#E5E7EB] hover:border-primary/50'"
+                    :aria-pressed="emoji === em"
+                    :aria-label="`Pilih ikon ${em}`"
+                    class="h-11 sm:aspect-square sm:h-auto text-xl border-2 rounded-xl flex items-center justify-center transition-all hover:scale-105"
+                    :class="emoji === em ? 'bg-primary-light border-primary shadow-sm ring-2 ring-primary/15' : 'bg-white border-[#E5E7EB] hover:border-primary/50'"
                     @click="emoji = em"
                   >
                     {{ em }}
@@ -305,14 +328,15 @@ const statusOptions = [
               </div>
 
               <div>
-                <label class="block text-[12px] font-semibold text-[#374151] mb-1.5">
-                  Deskripsi <span class="text-[10px] text-[#6B7280] font-normal">(opsional)</span>
+                <label for="lm-deskripsi" class="block text-xs font-bold text-[#374151] mb-1.5">
+                  Deskripsi <span class="text-[11px] text-[#6B7280] font-normal">(opsional)</span>
                 </label>
                 <textarea
+                  id="lm-deskripsi"
                   v-model="deskripsi"
                   class="input"
                   rows="2"
-                  placeholder="Deskripsi singkat lomba, misal: 'Lomba klasik 17 Agustus yang seru!'"
+                  placeholder="Deskripsi singkat keseruan lomba ini..."
                 />
               </div>
             </div>
@@ -320,204 +344,225 @@ const statusOptions = [
 
           <div class="border-t border-dashed border-[#E5E7EB]" />
 
-          <!-- =========================================================
-               SECTION 2: Syarat & Ketentuan
-               ========================================================= -->
+          <!-- SECTION 2: Syarat -->
           <section>
-            <div class="flex items-center gap-2 mb-3">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">2</div>
-              <h4 class="text-[13px] font-bold text-[#1F2937] uppercase tracking-wide">Syarat & Ketentuan</h4>
+            <div class="flex items-center gap-2.5 mb-3">
+              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">2</div>
+              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Syarat &amp; Ketentuan</h4>
             </div>
 
-            <div class="pl-8">
+            <div class="sm:pl-8">
+              <label for="lm-syarat" class="sr-only">Syarat dan ketentuan lomba</label>
               <textarea
+                id="lm-syarat"
                 v-model="syarat"
-                class="input font-mono text-[12px]"
-                rows="5"
-                :placeholder="'Contoh:\nPeserta berusia 5 tahun ke atas\nBawa sendiri alat makan\nDaftar maksimal 30 menit sebelum mulai'"
+                class="input font-mono text-xs leading-relaxed"
+                rows="4"
+                :placeholder="'Contoh:\nTidak diperbolehkan menggunakan tangan\nDaftar maksimal 30 menit sebelum mulai\nKeputusan panitia bersifat mutlak'"
               />
-              <p class="text-[11px] text-[#6B7280] mt-1.5 flex items-center gap-1">
-                <i class="fas fa-circle-info" />
-                Tulis <strong>1 syarat per baris</strong>. Akan tampil di halaman pendaftaran publik.
+              <p class="text-xs text-[#4B5563] mt-1.5 flex items-center gap-1.5">
+                <i class="fas fa-circle-info text-[#6B7280]" aria-hidden="true" />
+                <span>Tulis <strong>1 syarat per baris</strong> (tanpa perlu mengetik tanda bullet).</span>
               </p>
             </div>
           </section>
 
           <div class="border-t border-dashed border-[#E5E7EB]" />
 
-          <!-- =========================================================
-               SECTION 3: Kategori & Penanggung Jawab
-               ========================================================= -->
+          <!-- SECTION 3: Kategori & PJ -->
           <section>
-            <div class="flex items-center gap-2 mb-1">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">3</div>
-              <h4 class="text-[13px] font-bold text-[#1F2937] uppercase tracking-wide">Kategori & Penanggung Jawab</h4>
-              <span class="text-primary">*</span>
+            <div class="flex items-center gap-2.5 mb-1">
+              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">3</div>
+              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Kategori, Jadwal &amp; PJ</h4>
+              <span class="text-primary font-bold">*</span>
             </div>
-            <p class="text-[11px] text-[#6B7280] mb-3 pl-8">
-              Pilih kategori yang eligible. Setelah dipilih, tambahkan PJ (penanggung jawab) per kategori.
+            <p class="text-xs text-[#4B5563] mb-3 sm:pl-8">
+              Pilih kategori peserta yang dibuka, lalu atur jadwal pelaksanaan dan minimal 1 PJ.
             </p>
 
-            <!-- Empty state when no kategori selected -->
-            <div
-              v-if="orderedKats.length === 0"
-              class="pl-8 mb-3 p-4 bg-[#F9FAFB] border border-dashed border-[#E5E7EB] rounded-lg text-center"
-            >
-              <i class="fas fa-tags text-2xl text-[#D1D5DB] mb-1.5" />
-              <p class="text-[12px] text-[#6B7280]">Belum ada kategori. Buat dulu di <strong>Pengaturan → Kategori</strong>.</p>
-            </div>
-
-            <!-- Card-style kategori picker -->
-            <div v-else class="grid grid-cols-2 md:grid-cols-3 gap-2 pl-8 mb-3">
-              <button
-                v-for="k in orderedKats"
-                :key="k.id"
-                type="button"
-                class="relative flex items-center gap-2 p-2.5 border-2 rounded-xl text-left transition-all hover:shadow-sm"
-                :class="kategoriEligible.includes(k.id) ? 'border-primary shadow-sm' : 'border-[#E5E7EB] hover:border-primary/40'"
-                :style="kategoriEligible.includes(k.id) ? { background: k.colorBg } : {}"
-                @click="toggleKat(k.id)"
-              >
-                <div
-                  class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 border"
-                  :style="{
-                    background: kategoriEligible.includes(k.id) ? '#fff' : k.colorBg,
-                    color: k.colorText,
-                    borderColor: kategoriEligible.includes(k.id) ? k.colorText : 'transparent',
-                  }"
-                >
-                  <i :class="['fas', k.icon, 'text-sm']" />
-                </div>
-                <div class="flex-1 min-w-0">
-                  <div
-                    class="text-[12px] font-bold truncate"
-                    :style="kategoriEligible.includes(k.id) ? { color: k.colorText } : { color: '#1F2937' }"
-                  >
-                    {{ k.nama }}
-                  </div>
-                  <div
-                    class="text-[10px]"
-                    :style="kategoriEligible.includes(k.id) ? { color: k.colorText, opacity: 0.8 } : { color: '#6B7280' }"
-                  >
-                    {{ formatRange(k.min, k.max) }}
-                  </div>
-                </div>
-                <div
-                  v-if="kategoriEligible.includes(k.id)"
-                  class="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0"
-                  :style="{ background: k.colorText, color: '#fff' }"
-                >
-                  <i class="fas fa-check text-[10px]" />
-                </div>
-              </button>
-            </div>
-
-            <!-- Empty hint if no kategori selected yet -->
-            <div
-              v-if="orderedKats.length > 0 && kategoriEligible.length === 0"
-              class="pl-8 mb-3 p-3 bg-[#FEF3C7] border border-[#FDE68A] rounded-lg flex items-start gap-2"
-            >
-              <i class="fas fa-arrow-up text-[#92400E] text-xs mt-0.5" />
-              <p class="text-[12px] text-[#92400E]">
-                <strong>Belum ada kategori dipilih.</strong> Klik salah satu kartu di atas untuk menambahkan.
-              </p>
-            </div>
-
-            <!-- PJ per selected kategori (inline expansion) -->
-            <div v-if="kategoriEligible.length > 0" class="pl-8 space-y-3">
+            <div class="sm:pl-8">
               <div
-                v-for="g in groups"
-                :key="g.publicName"
-                class="border-2 rounded-xl overflow-hidden"
-                :style="{ borderColor: g.sampleKat?.colorText || '#E5E7EB' }"
+                v-if="orderedKats.length === 0"
+                class="mb-3 p-4 bg-[#F9FAFB] border border-dashed border-[#D1D5DB] rounded-xl text-center"
               >
-                <!-- Card header -->
-                <div
-                  class="px-3 py-2.5 flex items-center justify-between"
-                  :style="{
-                    background: g.sampleKat?.colorBg || '#F9FAFB',
-                    color: g.sampleKat?.colorText || '#1F2937',
-                  }"
+                <i class="fas fa-tags text-2xl text-[#9CA3AF] mb-1.5" aria-hidden="true" />
+                <p class="text-xs text-[#4B5563]">
+                  Belum ada kategori. Buat dulu di
+                  <NuxtLink to="/admin/pengaturan?tab=kategori" class="font-bold text-primary underline">Pengaturan → Kategori</NuxtLink>.
+                </p>
+              </div>
+
+              <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 mb-3">
+                <button
+                  v-for="k in orderedKats"
+                  :key="k.id"
+                  type="button"
+                  :aria-pressed="kategoriEligible.includes(k.id)"
+                  class="relative flex items-center gap-2.5 p-2.5 border-2 rounded-xl text-left transition-all"
+                  :class="kategoriEligible.includes(k.id) ? 'border-primary shadow-sm' : 'bg-white border-[#E5E7EB] hover:border-primary/40'"
+                  :style="kategoriEligible.includes(k.id) ? { background: k.colorBg } : {}"
+                  @click="toggleKat(k.id)"
                 >
-                  <div class="flex items-center gap-2">
-                    <i :class="['fas', g.sampleKat?.icon || 'fa-tag', 'text-sm']" />
-                    <span class="text-[12px] font-bold">{{ g.publicName }}</span>
+                  <div
+                    class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 border"
+                    :style="{
+                      background: kategoriEligible.includes(k.id) ? '#fff' : k.colorBg,
+                      color: pickReadableText(kategoriEligible.includes(k.id) ? '#ffffff' : k.colorBg, k.colorText),
+                      borderColor: kategoriEligible.includes(k.id) ? (k.colorBorder || '#E5E7EB') : 'transparent',
+                    }"
+                    aria-hidden="true"
+                  >
+                    <i :class="['fas', k.icon, 'text-sm']" />
                   </div>
-                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/70">
-                    {{ (pjByKategori[g.katIds[0]] || []).length }} PJ
-                  </span>
-                </div>
-
-                <!-- Jadwal -->
-                <div class="px-3 pt-3 pb-2 bg-white">
-                  <div class="text-[10px] font-semibold text-[#6B7280] uppercase tracking-wide mb-1.5">
-                    <i class="fas fa-calendar-day" /> Jadwal
-                  </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    <div>
-                      <input
-                        type="date"
-                        class="input text-[12px]"
-                        :value="jadwalByKategori[g.katIds[0]]?.tanggal ? tsToUtcDateStr(jadwalByKategori[g.katIds[0]].tanggal) : ''"
-                        @change="setJadwalForGroup(g.katIds, 'tanggal', ($event.target as HTMLInputElement).value || null)"
-                      />
-                    </div>
-                    <div>
-                      <input
-                        type="time"
-                        class="input text-[12px]"
-                        :value="jadwalByKategori[g.katIds[0]]?.jam || ''"
-                        @change="setJadwalForGroup(g.katIds, 'jam', ($event.target as HTMLInputElement).value || null)"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <!-- PJ list -->
-                <div class="px-3 py-3 bg-white border-t border-dashed border-[#E5E7EB]">
-                  <div class="text-[10px] font-semibold text-[#6B7280] uppercase tracking-wide mb-1.5 flex items-center justify-between">
-                    <span><i class="fas fa-user-tie" /> Penanggung Jawab</span>
-                    <span class="normal-case font-normal text-[10px]">min 1, maks {{ MAX_PJ_PER_KAT }}</span>
-                  </div>
-                  <div class="space-y-1.5">
+                  <div class="flex-1 min-w-0">
                     <div
-                      v-for="(pj, idx) in (pjByKategori[g.katIds[0]] || [])"
-                      :key="idx"
-                      class="flex gap-1.5 items-center"
+                      class="text-xs font-bold truncate"
+                      :style="kategoriEligible.includes(k.id) ? { color: pickReadableText(k.colorBg, k.colorText) } : { color: '#111827' }"
                     >
-                      <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-1.5">
-                        <input
-                          class="input text-[12px]"
-                          :value="pj.nama"
-                          @input="setPjForGroup(g.katIds, idx, 'nama', ($event.target as HTMLInputElement).value)"
-                          placeholder="Nama PJ (cth: Bu Yuni)"
-                        />
-                        <input
-                          class="input text-[12px]"
-                          :value="pj.kontak || ''"
-                          @input="setPjForGroup(g.katIds, idx, 'kontak', ($event.target as HTMLInputElement).value)"
-                          placeholder="Kontak (opsional)"
-                        />
-                      </div>
+                      {{ k.nama }}
+                    </div>
+                    <div
+                      class="text-[11px] truncate"
+                      :style="kategoriEligible.includes(k.id) ? { color: pickReadableText(k.colorBg, k.colorText), opacity: 0.85 } : { color: '#4B5563' }"
+                    >
+                      {{ formatRange(k.min, k.max) }}
+                    </div>
+                  </div>
+                  <div
+                    v-if="kategoriEligible.includes(k.id)"
+                    class="w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center flex-shrink-0"
+                    aria-hidden="true"
+                  >
+                    <i class="fas fa-check text-[10px]" />
+                  </div>
+                </button>
+              </div>
+
+              <div
+                v-if="orderedKats.length > 0 && kategoriEligible.length === 0"
+                class="mb-3 p-3 bg-[#FEF3C7] border border-[#FDE68A] rounded-xl flex items-start gap-2"
+              >
+                <i class="fas fa-arrow-up text-[#92400E] text-xs mt-0.5" aria-hidden="true" />
+                <p class="text-xs text-[#92400E]">
+                  <strong>Belum ada kategori dipilih.</strong> Klik minimal 1 kartu kategori di atas.
+                </p>
+              </div>
+
+              <!-- PJ & Jadwal cards -->
+              <div v-if="kategoriEligible.length > 0" class="space-y-3">
+                <div
+                  v-for="g in groups"
+                  :key="g.publicName"
+                  class="border border-[#D8DDE6] rounded-xl overflow-hidden shadow-sm"
+                >
+                  <div
+                    class="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                    :style="headerStyleFor(g.sampleKat)"
+                  >
+                    <div class="flex items-center gap-2 min-w-0">
+                      <i :class="['fas', g.sampleKat?.icon || 'fa-tag', 'text-sm flex-shrink-0']" aria-hidden="true" />
+                      <span class="text-xs font-extrabold truncate">{{ g.publicName }}</span>
+                      <span v-if="g.katIds.length > 1" class="text-[10px] font-semibold opacity-85 truncate">
+                        (Laki-laki &amp; Perempuan)
+                      </span>
+                    </div>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/85 text-[#111827] flex-shrink-0">
+                      {{ (pjByKategori[g.katIds[0]] || []).length }} PJ
+                    </span>
+                  </div>
+
+                  <!-- Jadwal -->
+                  <div class="px-3.5 pt-3 pb-3 bg-white">
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide flex items-center gap-1.5">
+                        <i class="fas fa-calendar-day" aria-hidden="true" /> Jadwal Pelaksanaan
+                      </span>
                       <button
-                        v-if="(pjByKategori[g.katIds[0]] || []).length > 1"
+                        v-if="jadwalByKategori[g.katIds[0]]?.tanggal || jadwalByKategori[g.katIds[0]]?.jam"
                         type="button"
-                        class="w-9 h-9 rounded-lg bg-[#FEE2E2] text-[#991B1B] flex items-center justify-center hover:bg-[#FECACA] flex-shrink-0 transition-colors"
-                        title="Hapus PJ"
-                        @click="removePjForGroup(g.katIds, idx)"
+                        class="text-[11px] font-semibold text-[#6B7280] hover:text-primary"
+                        @click="clearJadwalForGroup(g.katIds)"
                       >
-                        <i class="fas fa-xmark text-sm" />
+                        Kosongkan
                       </button>
                     </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label :for="`lm-tgl-${g.katIds[0]}`" class="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                          Tanggal
+                        </label>
+                        <input
+                          :id="`lm-tgl-${g.katIds[0]}`"
+                          type="date"
+                          class="input text-xs"
+                          :value="jadwalByKategori[g.katIds[0]]?.tanggal ? tsToUtcDateStr(jadwalByKategori[g.katIds[0]].tanggal) : ''"
+                          @change="setJadwalForGroup(g.katIds, 'tanggal', ($event.target as HTMLInputElement).value || null)"
+                        />
+                      </div>
+                      <div>
+                        <label :for="`lm-jam-${g.katIds[0]}`" class="block text-[11px] font-semibold text-[#4B5563] mb-1">
+                          Jam Mulai
+                        </label>
+                        <input
+                          :id="`lm-jam-${g.katIds[0]}`"
+                          type="time"
+                          class="input text-xs"
+                          :value="jadwalByKategori[g.katIds[0]]?.jam || ''"
+                          @change="setJadwalForGroup(g.katIds, 'jam', ($event.target as HTMLInputElement).value || null)"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <button
-                    v-if="(pjByKategori[g.katIds[0]] || []).length < MAX_PJ_PER_KAT"
-                    type="button"
-                    class="mt-2 w-full text-[12px] font-semibold text-primary border-2 border-dashed border-primary-light rounded-lg py-1.5 hover:bg-primary-light hover:border-primary transition-colors flex items-center justify-center gap-1.5"
-                    @click="addPjForGroup(g.katIds)"
-                  >
-                    <i class="fas fa-plus text-[10px]" /> Tambah PJ
-                  </button>
+
+                  <!-- PJ list -->
+                  <div class="px-3.5 py-3 bg-[#FAFAFB] border-t border-dashed border-[#E5E7EB]">
+                    <div class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide mb-2 flex items-center justify-between">
+                      <span class="flex items-center gap-1.5"><i class="fas fa-user-tie" aria-hidden="true" /> Penanggung Jawab</span>
+                      <span class="normal-case font-medium text-[#6B7280]">min 1, maks {{ MAX_PJ_PER_KAT }}</span>
+                    </div>
+                    <div class="space-y-2">
+                      <div
+                        v-for="(pj, idx) in (pjByKategori[g.katIds[0]] || [])"
+                        :key="idx"
+                        class="flex gap-2 items-start sm:items-center"
+                      >
+                        <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            class="input text-xs"
+                            :value="pj.nama"
+                            :aria-label="`Nama PJ ${idx + 1} kategori ${g.publicName}`"
+                            @input="setPjForGroup(g.katIds, idx, 'nama', ($event.target as HTMLInputElement).value)"
+                            placeholder="Nama PJ (cth: Bu Yuni)"
+                          />
+                          <input
+                            class="input text-xs"
+                            :value="pj.kontak || ''"
+                            :aria-label="`Kontak WA PJ ${idx + 1} kategori ${g.publicName}`"
+                            @input="setPjForGroup(g.katIds, idx, 'kontak', ($event.target as HTMLInputElement).value)"
+                            placeholder="No. WA / Kontak (opsional)"
+                          />
+                        </div>
+                        <button
+                          v-if="(pjByKategori[g.katIds[0]] || []).length > 1"
+                          type="button"
+                          class="w-9 h-9 rounded-lg bg-[#FEE2E2] text-[#991B1B] flex items-center justify-center hover:bg-[#DC2626] hover:text-white flex-shrink-0 transition-colors"
+                          :aria-label="`Hapus PJ ${pj.nama || idx + 1}`"
+                          title="Hapus PJ"
+                          @click="removePjForGroup(g.katIds, idx)"
+                        >
+                          <i class="fas fa-xmark text-sm" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      v-if="(pjByKategori[g.katIds[0]] || []).length < MAX_PJ_PER_KAT"
+                      type="button"
+                      class="mt-2.5 w-full text-xs font-bold text-[#9D1010] bg-white border border-dashed border-[#F18181] rounded-lg py-2 hover:bg-[#FFF5F5] hover:border-primary transition-colors flex items-center justify-center gap-1.5"
+                      @click="addPjForGroup(g.katIds)"
+                    >
+                      <i class="fas fa-plus text-[10px]" aria-hidden="true" /> Tambah PJ
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -525,71 +570,75 @@ const statusOptions = [
 
           <div class="border-t border-dashed border-[#E5E7EB]" />
 
-          <!-- =========================================================
-               SECTION 4: Pengaturan Tambahan
-               ========================================================= -->
+          <!-- SECTION 4: Pengaturan Tambahan -->
           <section>
-            <div class="flex items-center gap-2 mb-3">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">4</div>
-              <h4 class="text-[13px] font-bold text-[#1F2937] uppercase tracking-wide">Pengaturan Tambahan</h4>
+            <div class="flex items-center gap-2.5 mb-3">
+              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">4</div>
+              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Pengaturan Tambahan</h4>
             </div>
 
-            <div class="space-y-3 pl-8">
-              <!-- Status (visual cards) -->
+            <div class="space-y-4 sm:pl-8">
               <div>
-                <label class="block text-[12px] font-semibold text-[#374151] mb-1.5">Status Lomba</label>
-                <div class="grid grid-cols-3 gap-2">
+                <span class="block text-xs font-bold text-[#374151] mb-1.5">Status Lomba</span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     v-for="s in statusOptions"
                     :key="s.value"
                     type="button"
-                    class="flex flex-col items-center gap-1 p-2.5 border-2 rounded-lg transition-all"
-                    :class="status === s.value ? 'border-primary bg-primary-light' : 'border-[#E5E7EB] hover:border-primary/40'"
+                    :aria-pressed="status === s.value"
+                    class="flex sm:flex-col items-center sm:text-center gap-2.5 sm:gap-1 p-3 border-2 rounded-xl transition-all text-left"
+                    :class="status === s.value ? 'border-primary bg-[#FFF5F5]' : 'bg-white border-[#E5E7EB] hover:border-primary/40'"
                     @click="status = s.value"
                   >
-                    <i :class="['fas', s.icon, status === s.value ? 'text-primary' : 'text-[#6B7280]']" />
-                    <span class="text-[12px] font-bold">{{ s.label }}</span>
-                    <span class="text-[10px] text-[#6B7280] text-center leading-tight">{{ s.desc }}</span>
+                    <i :class="['fas', s.icon, 'text-base', status === s.value ? 'text-primary' : 'text-[#6B7280]']" aria-hidden="true" />
+                    <div class="min-w-0">
+                      <div class="text-xs font-extrabold text-[#111827]">{{ s.label }}</div>
+                      <div class="text-[11px] text-[#4B5563] leading-snug">{{ s.desc }}</div>
+                    </div>
                   </button>
                 </div>
               </div>
 
-              <!-- Urutan -->
               <div>
-                <label class="block text-[12px] font-semibold text-[#374151] mb-1.5">Urutan Tampil</label>
+                <label for="lm-urutan" class="block text-xs font-bold text-[#374151] mb-1.5">Urutan Tampil</label>
                 <input
+                  id="lm-urutan"
                   v-model.number="urutan"
                   type="number"
                   min="0"
-                  class="input"
+                  class="input max-w-[160px]"
                 />
-                <p class="text-[10px] text-[#6B7280] mt-1">Angka kecil = tampil lebih dulu di halaman publik</p>
+                <p class="text-xs text-[#6B7280] mt-1">Angka lebih kecil tampil lebih atas di halaman publik.</p>
               </div>
 
               <!-- Toggle: Pendaftaran dibuka -->
               <button
                 type="button"
-                class="w-full flex items-center justify-between gap-3 p-3 border-2 rounded-xl text-left transition-colors"
-                :class="pendaftaranDibuka ? 'border-primary bg-primary-light' : 'border-[#E5E7EB] hover:border-primary/40'"
+                role="switch"
+                :aria-checked="pendaftaranDibuka"
+                class="w-full flex items-center justify-between gap-3 p-3.5 border-2 rounded-xl text-left transition-colors"
+                :class="pendaftaranDibuka ? 'border-primary bg-[#FFF5F5]' : 'bg-white border-[#E5E7EB] hover:border-primary/40'"
                 @click="pendaftaranDibuka = !pendaftaranDibuka"
               >
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 min-w-0">
                   <div
-                    class="w-9 h-9 rounded-full flex items-center justify-center"
-                    :class="pendaftaranDibuka ? 'bg-primary text-white' : 'bg-[#F3F4F6] text-[#6B7280]'"
+                    class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                    :class="pendaftaranDibuka ? 'bg-primary text-white' : 'bg-[#F3F4F6] text-[#4B5563]'"
+                    aria-hidden="true"
                   >
                     <i class="fas fa-door-open" />
                   </div>
-                  <div>
-                    <div class="text-[13px] font-bold text-[#1F2937]">Pendaftaran Dibuka</div>
-                    <div class="text-[11px] text-[#6B7280]">
-                      {{ pendaftaranDibuka ? "Warga bisa langsung daftar" : "Pendaftaran ditutup sementara" }}
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-[#111827]">Pendaftaran Online Dibuka</div>
+                    <div class="text-[11px] text-[#4B5563] leading-snug">
+                      {{ pendaftaranDibuka ? "Warga bisa mendaftar dari halaman publik" : "Pendaftaran online ditutup sementara" }}
                     </div>
                   </div>
                 </div>
                 <div
                   class="relative w-11 h-6 rounded-full transition-colors flex-shrink-0"
-                  :class="pendaftaranDibuka ? 'bg-primary' : 'bg-[#D1D5DB]'"
+                  :class="pendaftaranDibuka ? 'bg-primary' : 'bg-[#CBD5E1]'"
+                  aria-hidden="true"
                 >
                   <div
                     class="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform"
@@ -598,30 +647,42 @@ const statusOptions = [
                 </div>
               </button>
 
-              <!-- Toggle: 3-fase flow -->
+              <p
+                v-if="pendaftaranDibuka && status !== 'aktif'"
+                class="text-xs text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] rounded-lg px-3 py-2 flex items-center gap-2"
+              >
+                <i class="fas fa-circle-info flex-shrink-0" aria-hidden="true" />
+                <span>Pendaftaran hanya bisa diakses warga saat status lomba <strong>Aktif</strong>.</span>
+              </p>
+
+              <!-- Toggle: 3-fase -->
               <button
                 type="button"
-                class="w-full flex items-center justify-between gap-3 p-3 border-2 rounded-xl text-left transition-colors"
-                :class="faseEnabled ? 'border-primary bg-primary-light' : 'border-[#E5E7EB] hover:border-primary/40'"
+                role="switch"
+                :aria-checked="faseEnabled"
+                class="w-full flex items-center justify-between gap-3 p-3.5 border-2 rounded-xl text-left transition-colors"
+                :class="faseEnabled ? 'border-primary bg-[#FFF5F5]' : 'bg-white border-[#E5E7EB] hover:border-primary/40'"
                 @click="faseEnabled = !faseEnabled"
               >
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 min-w-0">
                   <div
-                    class="w-9 h-9 rounded-full flex items-center justify-center"
-                    :class="faseEnabled ? 'bg-primary text-white' : 'bg-[#F3F4F6] text-[#6B7280]'"
+                    class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                    :class="faseEnabled ? 'bg-primary text-white' : 'bg-[#F3F4F6] text-[#4B5563]'"
+                    aria-hidden="true"
                   >
                     <i class="fas fa-sitemap" />
                   </div>
-                  <div>
-                    <div class="text-[13px] font-bold text-[#1F2937]">3-Fase Flow</div>
-                    <div class="text-[11px] text-[#6B7280]">
-                      Kualifikasi → Semi Final → Final. <span v-if="!faseEnabled">(default: 2-fase Kualifikasi → Final)</span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-[#111827]">Tambah Babak Semi Final (3 Fase)</div>
+                    <div class="text-[11px] text-[#4B5563] leading-snug">
+                      {{ faseEnabled ? "Kualifikasi → Semi Final → Final" : "Default 2 fase: Kualifikasi → Final" }}
                     </div>
                   </div>
                 </div>
                 <div
                   class="relative w-11 h-6 rounded-full transition-colors flex-shrink-0"
-                  :class="faseEnabled ? 'bg-primary' : 'bg-[#D1D5DB]'"
+                  :class="faseEnabled ? 'bg-primary' : 'bg-[#CBD5E1]'"
+                  aria-hidden="true"
                 >
                   <div
                     class="absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform"
@@ -631,29 +692,42 @@ const statusOptions = [
               </button>
             </div>
           </section>
+        </div>
 
-          <!-- Error -->
-          <div
-            v-if="err"
-            class="bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-[13px] rounded-lg p-3 flex items-start gap-2"
-          >
-            <i class="fas fa-exclamation-triangle mt-0.5" />
-            <span>{{ err }}</span>
-          </div>
+        <!-- Sticky validation alert right above footer (always visible!) -->
+        <div
+          v-if="err"
+          role="alert"
+          class="mx-4 sm:mx-6 mb-2 bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl px-3.5 py-2.5 flex items-center gap-2 flex-shrink-0"
+        >
+          <i class="fas fa-triangle-exclamation flex-shrink-0" aria-hidden="true" />
+          <span>{{ err }}</span>
         </div>
 
         <!-- Sticky footer -->
-        <div class="px-6 py-3 border-t border-[#E5E7EB] flex items-center justify-between gap-2 flex-shrink-0 bg-[#FAFAFA]">
-          <p class="text-[11px] text-[#6B7280] hidden sm:block">
-            <i class="fas fa-circle-info" />
-            Semua field bertanda <span class="text-primary">*</span> wajib diisi
+        <div class="px-4 sm:px-6 py-3.5 border-t border-[#E5E7EB] flex items-center justify-between gap-2 flex-shrink-0 bg-[#F9FAFB]">
+          <p class="text-[11px] text-[#4B5563] hidden sm:flex items-center gap-1">
+            <i class="fas fa-circle-info text-[#6B7280]" aria-hidden="true" />
+            <span>Field bertanda <span class="text-primary font-bold">*</span> wajib diisi</span>
           </p>
-          <div class="flex gap-2 ml-auto">
-            <button class="btn btn-secondary" style="width: auto" @click="emit('close')">Batal</button>
-            <button class="btn btn-primary" style="width: auto" :disabled="saving" @click="submit">
-              <i v-if="saving" class="fas fa-spinner fa-spin" />
-              <i v-else class="fas fa-save" />
-              {{ editing ? "Simpan Perubahan" : "Tambah Lomba" }}
+          <div class="flex gap-2 w-full sm:w-auto sm:ml-auto">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm flex-1 sm:flex-initial"
+              :disabled="saving"
+              @click="emit('close')"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm flex-1 sm:flex-initial"
+              :disabled="saving"
+              @click="submit"
+            >
+              <i v-if="saving" class="fas fa-spinner fa-spin" aria-hidden="true" />
+              <i v-else class="fas fa-save" aria-hidden="true" />
+              <span>{{ editing ? "Simpan" : "Tambah Lomba" }}</span>
             </button>
           </div>
         </div>

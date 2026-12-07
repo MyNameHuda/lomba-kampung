@@ -1,29 +1,59 @@
 ﻿<script setup lang="ts">
-// Admin Pengaturan — Vue 3 port of app/admin/pengaturan/* (5 tabs in one page).
-// Tabs: Data & Backup, Kategori, Password, Profil, Tentang.
+// Admin Pengaturan — 5 tabs with ?tab= deep-linking, synced sidebar brand,
+// password visibility toggles, safe backup/reset copy, and error retry.
 import AdminShell from "~/components/AdminShell.vue";
 import { useNotify } from "~/composables/useNotify";
+import { pickReadableText } from "~/utils/color";
 
 useHead({ title: "Pengaturan — Admin" });
 
-const { data, refresh } = await useFetch<any>("/api/admin/pengaturan-data", { credentials: "include" });
+const route = useRoute();
+const router = useRouter();
+const notify = useNotify();
+
+const { data, pending, error, refresh } = await useFetch<any>("/api/admin/pengaturan-data", {
+  credentials: "include",
+});
 
 const cfg = computed(() => data.value?.cfg);
 const kats = ref<any[]>(data.value?.kats ?? []);
-const activeTab = ref<"data" | "kategori" | "password" | "profil" | "tentang">("data");
+
+type TabKey = "data" | "kategori" | "password" | "profil" | "tentang";
+const VALID_TABS: TabKey[] = ["data", "kategori", "password", "profil", "tentang"];
+const initialTab = VALID_TABS.includes(route.query.tab as TabKey) ? (route.query.tab as TabKey) : "data";
+const activeTab = ref<TabKey>(initialTab);
+
+function switchTab(t: TabKey) {
+  activeTab.value = t;
+  router.replace({ query: { ...route.query, tab: t } });
+}
 
 // =================== Tab: Profil ===================
 const profilForm = ref({ appName: "", kampungName: "", tahunAktif: "" });
 const savingProfil = ref(false);
+
+function syncFromData() {
+  if (data.value?.kats) kats.value = data.value.kats;
+  if (cfg.value) {
+    profilForm.value = {
+      appName: cfg.value.appName || "",
+      kampungName: cfg.value.kampungName || "",
+      tahunAktif: cfg.value.tahunAktif || "",
+    };
+  }
+}
+syncFromData();
+watch(data, syncFromData);
+
 async function saveProfil() {
   if (savingProfil.value) return;
   savingProfil.value = true;
   try {
     await $fetch("/api/admin/settings", { method: "PATCH", body: profilForm.value, credentials: "include" });
-    notify.success("Pengaturan disimpan");
+    notify.success("Profil aplikasi berhasil disimpan");
     await refresh();
   } catch (e: any) {
-    notify.error(e?.data?.statusMessage || "Gagal simpan");
+    notify.error(e?.data?.statusMessage || "Gagal menyimpan profil");
   } finally {
     savingProfil.value = false;
   }
@@ -31,7 +61,16 @@ async function saveProfil() {
 
 // =================== Tab: Password ===================
 const pwdForm = ref({ currentPassword: "", newPassword: "", confirm: "" });
+const showPwd = ref({ current: false, next: false, confirm: false, reset: false });
 const savingPwd = ref(false);
+
+const pwdTooShort = computed(
+  () => pwdForm.value.newPassword.length > 0 && pwdForm.value.newPassword.length < 8
+);
+const pwdMismatch = computed(
+  () => pwdForm.value.confirm.length > 0 && pwdForm.value.newPassword !== pwdForm.value.confirm
+);
+
 async function changePassword() {
   if (savingPwd.value) return;
   if (!pwdForm.value.currentPassword) {
@@ -43,16 +82,20 @@ async function changePassword() {
     return;
   }
   if (pwdForm.value.newPassword !== pwdForm.value.confirm) {
-    notify.error("Password baru tidak sama");
+    notify.error("Konfirmasi password baru tidak sama");
     return;
   }
   savingPwd.value = true;
   try {
-    await $fetch("/api/admin/password", { method: "PATCH", body: { currentPassword: pwdForm.value.currentPassword, newPassword: pwdForm.value.newPassword }, credentials: "include" });
+    await $fetch("/api/admin/password", {
+      method: "PATCH",
+      body: { currentPassword: pwdForm.value.currentPassword, newPassword: pwdForm.value.newPassword },
+      credentials: "include",
+    });
     notify.success("Password berhasil diubah — sesi perangkat lain otomatis dicabut");
     pwdForm.value = { currentPassword: "", newPassword: "", confirm: "" };
   } catch (e: any) {
-    notify.error(e?.data?.statusMessage || "Gagal ubah password");
+    notify.error(e?.data?.statusMessage || "Gagal mengubah password");
   } finally {
     savingPwd.value = false;
   }
@@ -62,49 +105,106 @@ async function changePassword() {
 const editingKat = ref<any | null>(null);
 const creatingKat = ref(false);
 const savingKat = ref(false);
-function openCreateKat() { editingKat.value = null; creatingKat.value = true; }
-function openEditKat(k: any) { editingKat.value = k; creatingKat.value = false; }
-function closeKat() { if (savingKat.value) return; creatingKat.value = false; editingKat.value = null; }
+const deletingKatId = ref<string | null>(null);
+
+function openCreateKat() {
+  editingKat.value = null;
+  creatingKat.value = true;
+}
+function openEditKat(k: any) {
+  editingKat.value = k;
+  creatingKat.value = false;
+}
+function closeKat() {
+  if (savingKat.value) return;
+  creatingKat.value = false;
+  editingKat.value = null;
+}
+
 async function saveKat(formData: any) {
   if (savingKat.value) return;
   savingKat.value = true;
   try {
-    const res: any = await $fetch("/api/admin/kategori", { method: "POST", body: formData, credentials: "include" });
+    const res: any = await $fetch("/api/admin/kategori", {
+      method: "POST",
+      body: formData,
+      credentials: "include",
+    });
     const wasNew = !formData?.id;
-    notify.success(wasNew ? `Kategori dibuat (ID: ${res?.id ?? "?"})` : "Kategori disimpan");
+    notify.success(wasNew ? `Kategori dibuat (ID: ${res?.id ?? "?"})` : "Kategori berhasil disimpan");
     savingKat.value = false;
     closeKat();
     await refresh();
-    kats.value = data.value?.kats ?? [];
   } catch (e: any) {
-    notify.error(e?.data?.statusMessage || "Gagal simpan");
+    notify.error(e?.data?.statusMessage || "Gagal menyimpan kategori");
   } finally {
     savingKat.value = false;
   }
 }
+
 async function deleteKat(k: any) {
-  const ok = await notify.confirm({ title: "Hapus Kategori", message: `Hapus "${k.nama}"? Peserta & PJ yang terkait akan kehilangan referensi.`, variant: "danger", confirmText: "Hapus" });
+  if (deletingKatId.value) return;
+  const ok = await notify.confirm({
+    title: "Hapus Kategori",
+    message: `Hapus kategori "${k.nama}"?\n\nKategori yang masih dipakai peserta atau lomba tidak dapat dihapus.`,
+    variant: "danger",
+    confirmText: "Hapus",
+  });
   if (!ok) return;
+  deletingKatId.value = k.id;
   try {
     await $fetch(`/api/admin/kategori/${k.id}`, { method: "DELETE", credentials: "include" });
-    notify.success("Kategori dihapus");
+    notify.success(`Kategori "${k.nama}" dihapus`);
     await refresh();
-    kats.value = data.value?.kats ?? [];
   } catch (e: any) {
-    notify.error(e?.data?.statusMessage || "Gagal hapus");
+    notify.error(e?.data?.statusMessage || "Gagal menghapus kategori");
+  } finally {
+    deletingKatId.value = null;
   }
 }
 
 // =================== Tab: Data ===================
 const resetting = ref(false);
+const downloadingBackup = ref(false);
 const resetPassword = ref("");
+
+async function downloadBackup() {
+  if (downloadingBackup.value) return;
+  downloadingBackup.value = true;
+  try {
+    const res = await fetch("/api/admin/backup", { credentials: "include", cache: "no-store" });
+    if (!res.ok) throw new Error(res.status === 401 ? "Sesi admin habis. Silakan login ulang." : `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `lomba-kampung-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 1000);
+    notify.success("File backup JSON mulai diunduh");
+  } catch (e: any) {
+    notify.error(e?.message || "Gagal mengunduh backup");
+  } finally {
+    downloadingBackup.value = false;
+  }
+}
+
 async function doReset() {
   if (resetting.value) return;
   if (!resetPassword.value) {
     notify.warning("Masukkan password admin untuk konfirmasi reset");
     return;
   }
-  const ok = await notify.confirm({ title: "Reset Semua Data", message: "PERINGATAN! Semua lomba + pendaftar akan dihapus (kategori dipertahankan). Tindakan ini tidak bisa dibatalkan.", confirmText: "Reset", variant: "danger" });
+  const ok = await notify.confirm({
+    title: "Reset Semua Data Lomba & Pendaftar",
+    message: "PERINGATAN! Semua lomba dan data pendaftar akan dihapus permanen (kategori tetap dipertahankan). Tindakan ini tidak bisa dibatalkan.",
+    confirmText: "Ya, Reset Semua",
+    variant: "danger",
+  });
   if (!ok) return;
   resetting.value = true;
   try {
@@ -114,7 +214,7 @@ async function doReset() {
       credentials: "include",
     });
     resetPassword.value = "";
-    notify.success("Data direset. Kategori tetap ada.");
+    notify.success("Data lomba & pendaftar berhasil direset. Kategori tetap dipertahankan.");
     await refresh();
   } catch (e: any) {
     notify.error(e?.data?.statusMessage || "Gagal mereset data");
@@ -123,178 +223,331 @@ async function doReset() {
   }
 }
 
-const notify = useNotify();
-
-// Initialize profil form when data loads
-function syncProfil() {
-  if (cfg.value) {
-    profilForm.value = {
-      appName: cfg.value.appName || "",
-      kampungName: cfg.value.kampungName || "",
-      tahunAktif: cfg.value.tahunAktif || "",
-    };
-  }
-}
-syncProfil();
+const TABS: Array<{ k: TabKey; l: string; i: string }> = [
+  { k: "data", l: "Data & Backup", i: "fa-database" },
+  { k: "kategori", l: "Kategori", i: "fa-tags" },
+  { k: "password", l: "Password", i: "fa-key" },
+  { k: "profil", l: "Profil", i: "fa-circle-user" },
+  { k: "tentang", l: "Tentang", i: "fa-circle-info" },
+];
 </script>
 
 <template>
-  <AdminShell title="Pengaturan" breadcrumb="Pengaturan" active-nav="/admin/pengaturan">
-    <!-- Tabs -->
-    <div class="flex gap-1.5 mb-4 -mx-4 px-4 overflow-x-auto pb-1">
-      <button
-        v-for="t in [
-          { k: 'data', l: 'Data & Backup', i: 'fa-database' },
-          { k: 'kategori', l: 'Kategori', i: 'fa-tags' },
-          { k: 'password', l: 'Password', i: 'fa-key' },
-          { k: 'profil', l: 'Profil', i: 'fa-circle-user' },
-          { k: 'tentang', l: 'Tentang', i: 'fa-info-circle' },
-        ]"
-        :key="t.k"
-        type="button"
-        class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-bold border-2 transition-colors"
-        :class="activeTab === t.k ? 'bg-primary border-primary text-white' : 'bg-white border-[#E5E7EB] text-[#6B7280] hover:border-primary hover:text-primary'"
-        @click="activeTab = t.k as any"
+  <AdminShell
+    title="Pengaturan"
+    active-nav="/admin/pengaturan"
+    :app-name="cfg?.appName"
+    :kampung-name="cfg?.kampungName"
+  >
+    <StateError
+      v-if="error"
+      title="Gagal Memuat Pengaturan"
+      message="Data pengaturan tidak dapat dimuat saat ini."
+      :retrying="pending"
+      @retry="() => refresh()"
+    />
+
+    <template v-else>
+      <!-- Accessible scrollbar-free tabs -->
+      <div
+        role="tablist"
+        aria-label="Menu pengaturan"
+        class="flex gap-2 mb-5 overflow-x-auto no-scrollbar pb-1"
       >
-        <i :class="['fas', t.i]" /> {{ t.l }}
-      </button>
-    </div>
-
-    <!-- ==================== Tab: Data & Backup ==================== -->
-    <div v-if="activeTab === 'data'" class="space-y-4">
-      <div class="card p-5">
-        <h3 class="text-sm font-bold mb-2 flex items-center gap-2"><i class="fas fa-download text-primary" /> Backup Data</h3>
-        <p class="text-[12px] text-[#6B7280] mb-3">Download seluruh data (settings + kategori + lomba + pendaftar) sebagai JSON. Restore dengan reset di bawah.</p>
-        <a href="/api/admin/backup" class="btn btn-secondary" style="width: auto" download>
-          <i class="fas fa-download" /> Download Backup JSON
-        </a>
+        <button
+          v-for="t in TABS"
+          :key="t.k"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === t.k"
+          class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all min-h-[38px]"
+          :class="
+            activeTab === t.k
+              ? 'bg-primary border-primary text-white shadow-sm'
+              : 'bg-white border-[#D8DDE6] text-[#4B5563] hover:border-primary/60 hover:text-primary'
+          "
+          @click="switchTab(t.k)"
+        >
+          <i :class="['fas', t.i]" aria-hidden="true" />
+          <span>{{ t.l }}</span>
+        </button>
       </div>
 
-      <div class="card p-5 border-l-4 border-l-[#DC2626]">
-        <h3 class="text-sm font-bold mb-2 flex items-center gap-2 text-[#991B1B]">
-          <i class="fas fa-triangle-exclamation" /> Reset Data (Danger Zone)
-        </h3>
-        <p class="text-[12px] text-[#6B7280] mb-3">
-          <strong class="text-[#991B1B]">PERINGATAN:</strong> Semua lomba + pendaftar akan dihapus. Kategori tetap dipertahankan. Tindakan ini tidak bisa di-undo.
+      <!-- ==================== Tab: Data & Backup ==================== -->
+      <div v-if="activeTab === 'data'" class="space-y-4 max-w-[680px]">
+        <div class="card p-5">
+          <h2 class="text-sm font-extrabold text-[#111827] mb-1.5 flex items-center gap-2">
+            <i class="fas fa-download text-primary" aria-hidden="true" />
+            <span>Backup Data (Arsip JSON)</span>
+          </h2>
+          <p class="text-xs text-[#4B5563] leading-relaxed mb-4">
+            Unduh salinan arsip seluruh data (pengaturan, kategori, daftar lomba, dan seluruh pendaftar) dalam format JSON untuk penyimpanan lokal panitia.
+          </p>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="downloadingBackup" @click="downloadBackup">
+            <i class="fas" :class="downloadingBackup ? 'fa-spinner fa-spin' : 'fa-download'" aria-hidden="true" />
+            <span>{{ downloadingBackup ? "Menyiapkan..." : "Download Backup JSON" }}</span>
+          </button>
+        </div>
+
+        <div class="card p-5 border-l-4 border-l-[#DC2626]">
+          <h2 class="text-sm font-extrabold mb-1.5 flex items-center gap-2 text-[#991B1B]">
+            <i class="fas fa-triangle-exclamation" aria-hidden="true" />
+            <span>Reset Data Tahunan (Danger Zone)</span>
+          </h2>
+          <p class="text-xs text-[#4B5563] leading-relaxed mb-4">
+            <strong class="text-[#991B1B]">PERINGATAN:</strong> Fitur ini menghapus permanen seluruh <strong>lomba dan pendaftar</strong> (kategori tetap disimpan) — gunakan hanya saat memulai musim lomba tahun baru setelah membuat backup.
+          </p>
+          <div class="max-w-[340px] mb-3.5">
+            <label for="reset-pwd" class="label text-xs">Konfirmasi Password Admin</label>
+            <div class="relative">
+              <input
+                id="reset-pwd"
+                v-model="resetPassword"
+                :type="showPwd.reset ? 'text' : 'password'"
+                class="input pr-10"
+                placeholder="Masukkan password admin..."
+                autocomplete="current-password"
+              />
+              <button
+                type="button"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                :aria-label="showPwd.reset ? 'Sembunyikan password' : 'Tampilkan password'"
+                @click="showPwd.reset = !showPwd.reset"
+              >
+                <i class="fas text-xs" :class="showPwd.reset ? 'fa-eye-slash' : 'fa-eye'" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            :disabled="resetting || !resetPassword"
+            @click="doReset"
+          >
+            <i class="fas" :class="resetting ? 'fa-spinner fa-spin' : 'fa-trash'" aria-hidden="true" />
+            <span>{{ resetting ? "Mereset..." : "Reset Semua Data" }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== Tab: Kategori ==================== -->
+      <div v-if="activeTab === 'kategori'" class="max-w-[760px]">
+        <div class="flex items-center justify-between gap-2 mb-3.5">
+          <p class="text-xs font-semibold text-[#4B5563]">{{ kats.length }} kategori terdaftar</p>
+          <button type="button" class="btn btn-primary btn-sm" @click="openCreateKat">
+            <i class="fas fa-plus" aria-hidden="true" />
+            <span>Tambah Kategori</span>
+          </button>
+        </div>
+
+        <div v-if="kats.length === 0" class="card p-8 text-center text-[#4B5563]">
+          <i class="fas fa-tags text-3xl text-[#CBD5E1] mb-2 block" aria-hidden="true" />
+          <strong class="block text-[#111827] mb-1">Belum ada kategori</strong>
+          <p class="text-xs mb-4">Buat kategori usia peserta terlebih dahulu agar bisa dipilih saat membuat lomba.</p>
+          <button type="button" class="btn btn-primary btn-sm" @click="openCreateKat">
+            <i class="fas fa-plus" aria-hidden="true" /> Buat Kategori Pertama
+          </button>
+        </div>
+
+        <div v-else class="space-y-2.5">
+          <div v-for="k in kats" :key="k.id" class="card p-4 flex items-center gap-3.5">
+            <div
+              class="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 border"
+              :style="{
+                background: k.colorBg,
+                color: pickReadableText(k.colorBg, k.colorText),
+                borderColor: k.colorBorder || '#E5E7EB',
+              }"
+              aria-hidden="true"
+            >
+              <i :class="['fas', k.icon]" />
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="font-extrabold text-sm text-[#111827] truncate">{{ k.nama }}</div>
+              <div class="text-xs text-[#4B5563] mt-0.5 flex items-center gap-1.5 flex-wrap">
+                <span>{{ k.max >= 999 ? `${k.min}+` : `${k.min}–${k.max}` }} tahun</span>
+                <span class="text-[#CBD5E1]">·</span>
+                <span>Urutan {{ k.urutan }}</span>
+                <span class="text-[#CBD5E1]">·</span>
+                <span class="px-1.5 py-0.5 rounded bg-[#F3F4F6] text-[#374151] text-[10px] font-bold">
+                  {{ k.autoAge ? "Umur otomatis" : k.inputMode === "field" ? "Ketik umur" : "Tombol umur" }}
+                </span>
+              </div>
+            </div>
+            <div class="row-actions flex-shrink-0">
+              <button
+                type="button"
+                class="icon-action"
+                title="Edit kategori"
+                :aria-label="`Edit kategori ${k.nama}`"
+                @click="openEditKat(k)"
+              >
+                <i class="fas fa-pen text-xs" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="icon-action danger"
+                title="Hapus kategori"
+                :aria-label="`Hapus kategori ${k.nama}`"
+                :disabled="deletingKatId === k.id"
+                @click="deleteKat(k)"
+              >
+                <i class="fas text-xs" :class="deletingKatId === k.id ? 'fa-spinner fa-spin' : 'fa-trash'" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+        <KategoriModal
+          v-if="creatingKat || editingKat"
+          :editing="editingKat"
+          :saving="savingKat"
+          @close="closeKat"
+          @save="saveKat"
+        />
+      </div>
+
+      <!-- ==================== Tab: Password ==================== -->
+      <div v-if="activeTab === 'password'" class="card p-5 sm:p-6 max-w-[520px]">
+        <h2 class="text-sm font-extrabold text-[#111827] mb-1 flex items-center gap-2">
+          <i class="fas fa-key text-primary" aria-hidden="true" />
+          <span>Ubah Password Admin</span>
+        </h2>
+        <p class="text-xs text-[#4B5563] mb-4 leading-relaxed">
+          Gunakan minimal 8 karakter. Setelah password diubah, sesi login admin di perangkat lain akan otomatis dikeluarkan demi keamanan.
         </p>
-        <div class="max-w-[320px] mb-3">
-          <label class="label text-[12px]">Password Admin (untuk verifikasi)</label>
-          <input
-            v-model="resetPassword"
-            type="password"
-            class="input"
-            placeholder="Masukkan password admin..."
-            autocomplete="current-password"
-          />
-        </div>
-        <button class="btn btn-sm" style="background: #DC2626; color: white; width: auto" :disabled="resetting || !resetPassword" @click="doReset">
-          <i v-if="resetting" class="fas fa-spinner fa-spin" />
-          <i v-else class="fas fa-trash" />
-          Reset Semua Data
-        </button>
-      </div>
-    </div>
-
-    <!-- ==================== Tab: Kategori ==================== -->
-    <div v-if="activeTab === 'kategori'">
-      <div class="flex items-center gap-2 mb-3">
-        <p class="text-[12px] text-[#6B7280] flex-1">{{ kats.length }} kategori</p>
-        <button class="btn btn-primary btn-sm" style="width: auto" @click="openCreateKat">
-          <i class="fas fa-plus" /> Tambah Kategori
-        </button>
-      </div>
-      <div class="space-y-2">
-        <div v-for="k in kats" :key="k.id" class="card p-4 flex items-center gap-3">
-          <div class="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" :style="{ background: k.colorBg, color: k.colorText }">
-            <i :class="['fas', k.icon]" />
+        <form class="space-y-3.5" @submit.prevent="changePassword">
+          <div>
+            <label for="pwd-current" class="label">Password Lama</label>
+            <div class="relative">
+              <input
+                id="pwd-current"
+                v-model="pwdForm.currentPassword"
+                :type="showPwd.current ? 'text' : 'password'"
+                class="input pr-10"
+                placeholder="Masukkan password saat ini"
+                autocomplete="current-password"
+              />
+              <button
+                type="button"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                :aria-label="showPwd.current ? 'Sembunyikan' : 'Tampilkan'"
+                @click="showPwd.current = !showPwd.current"
+              >
+                <i class="fas text-xs" :class="showPwd.current ? 'fa-eye-slash' : 'fa-eye'" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          <div class="flex-1 min-w-0">
-            <div class="font-bold text-[14px] text-[#1F2937]">{{ k.nama }}</div>
-            <div class="text-[11px] text-[#6B7280]">{{ k.max >= 999 ? `${k.min}+` : `${k.min}–${k.max}` }} tahun · urutan {{ k.urutan }}</div>
+          <div>
+            <label for="pwd-new" class="label">Password Baru</label>
+            <div class="relative">
+              <input
+                id="pwd-new"
+                v-model="pwdForm.newPassword"
+                :type="showPwd.next ? 'text' : 'password'"
+                class="input pr-10"
+                :class="pwdTooShort ? 'input-error' : ''"
+                placeholder="Minimal 8 karakter"
+                autocomplete="new-password"
+              />
+              <button
+                type="button"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                :aria-label="showPwd.next ? 'Sembunyikan' : 'Tampilkan'"
+                @click="showPwd.next = !showPwd.next"
+              >
+                <i class="fas text-xs" :class="showPwd.next ? 'fa-eye-slash' : 'fa-eye'" aria-hidden="true" />
+              </button>
+            </div>
+            <p v-if="pwdTooShort" class="field-hint is-error">Password baru minimal 8 karakter</p>
           </div>
-          <div class="row-actions">
-            <button class="icon-action" @click="openEditKat(k)"><i class="fas fa-pen" /></button>
-            <button class="icon-action danger" @click="deleteKat(k)"><i class="fas fa-trash" /></button>
+          <div>
+            <label for="pwd-confirm" class="label">Konfirmasi Password Baru</label>
+            <div class="relative">
+              <input
+                id="pwd-confirm"
+                v-model="pwdForm.confirm"
+                :type="showPwd.confirm ? 'text' : 'password'"
+                class="input pr-10"
+                :class="pwdMismatch ? 'input-error' : ''"
+                placeholder="Ulangi password baru"
+                autocomplete="new-password"
+              />
+              <button
+                type="button"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                :aria-label="showPwd.confirm ? 'Sembunyikan' : 'Tampilkan'"
+                @click="showPwd.confirm = !showPwd.confirm"
+              >
+                <i class="fas text-xs" :class="showPwd.confirm ? 'fa-eye-slash' : 'fa-eye'" aria-hidden="true" />
+              </button>
+            </div>
+            <p v-if="pwdMismatch" class="field-hint is-error">Konfirmasi password tidak cocok</p>
           </div>
-        </div>
+          <button
+            type="submit"
+            class="btn btn-primary btn-sm"
+            :disabled="savingPwd || !pwdForm.currentPassword || pwdForm.newPassword.length < 8 || pwdForm.newPassword !== pwdForm.confirm"
+          >
+            <i class="fas" :class="savingPwd ? 'fa-spinner fa-spin' : 'fa-key'" aria-hidden="true" />
+            <span>{{ savingPwd ? "Menyimpan..." : "Simpan Password Baru" }}</span>
+          </button>
+        </form>
       </div>
-      <KategoriModal v-if="creatingKat || editingKat" :editing="editingKat" :saving="savingKat" @close="closeKat" @save="saveKat" />
-    </div>
 
-    <!-- ==================== Tab: Password ==================== -->
-    <div v-if="activeTab === 'password'" class="card p-5 max-w-[500px]">
-      <h3 class="text-sm font-bold mb-1 flex items-center gap-2"><i class="fas fa-key text-primary" /> Ubah Password</h3>
-      <p class="text-[12px] text-[#6B7280] mb-4">Password baru minimal 8 karakter.</p>
-      <form class="space-y-3" @submit.prevent="changePassword">
-        <div>
-          <label class="label">Password Lama</label>
-          <input v-model="pwdForm.currentPassword" type="password" class="input" autocomplete="current-password" />
-        </div>
-        <div>
-          <label class="label">Password Baru</label>
-          <input v-model="pwdForm.newPassword" type="password" class="input" autocomplete="new-password" />
-        </div>
-        <div>
-          <label class="label">Konfirmasi Password Baru</label>
-          <input v-model="pwdForm.confirm" type="password" class="input" autocomplete="new-password" />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width: auto" :disabled="savingPwd">
-          <i v-if="savingPwd" class="fas fa-spinner fa-spin" />
-          <i v-else class="fas fa-key" />
-          Ubah Password
-        </button>
-      </form>
-    </div>
-
-    <!-- ==================== Tab: Profil ==================== -->
-    <div v-if="activeTab === 'profil'" class="card p-5 max-w-[500px]">
-      <h3 class="text-sm font-bold mb-1 flex items-center gap-2"><i class="fas fa-circle-user text-primary" /> Profil Aplikasi</h3>
-      <p class="text-[12px] text-[#6B7280] mb-4">Nama aplikasi + kampung + tahun aktif yang tampil di header publik.</p>
-      <form class="space-y-3" @submit.prevent="saveProfil">
-        <div>
-          <label class="label">Nama Aplikasi</label>
-          <input v-model="profilForm.appName" class="input" />
-        </div>
-        <div>
-          <label class="label">Nama Kampung</label>
-          <input v-model="profilForm.kampungName" class="input" />
-        </div>
-        <div>
-          <label class="label">Tahun Aktif</label>
-          <input v-model="profilForm.tahunAktif" class="input" />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width: auto" :disabled="savingProfil">
-          <i v-if="savingProfil" class="fas fa-spinner fa-spin" />
-          <i v-else class="fas fa-save" />
-          Simpan
-        </button>
-      </form>
-    </div>
-
-    <!-- ==================== Tab: Tentang ==================== -->
-    <div v-if="activeTab === 'tentang'" class="card p-5">
-      <h3 class="text-sm font-bold mb-3 flex items-center gap-2"><i class="fas fa-info-circle text-primary" /> Tentang Aplikasi</h3>
-      <div class="space-y-3 text-[13px] text-[#1F2937] leading-relaxed">
-        <p>
-          <strong>Lomba Kampung</strong> adalah aplikasi gratis untuk mengelola perlombaan 17 Agustus di skala kampung.
-          Fitur lengkap: manajemen lomba, pendaftaran publik, approval queue, Juara picker dengan stage system
-          (Kualifikasi → Semi Final → Final), backup & export Excel.
+      <!-- ==================== Tab: Profil ==================== -->
+      <div v-if="activeTab === 'profil'" class="card p-5 sm:p-6 max-w-[520px]">
+        <h2 class="text-sm font-extrabold text-[#111827] mb-1 flex items-center gap-2">
+          <i class="fas fa-circle-user text-primary" aria-hidden="true" />
+          <span>Profil Acara &amp; Kampung</span>
+        </h2>
+        <p class="text-xs text-[#4B5563] mb-4">
+          Informasi ini tampil pada header, banner utama publik, dan kartu bukti pendaftaran warga.
         </p>
-        <div class="bg-[#F9FAFB] rounded-lg p-4 text-[12px]">
-          <div class="font-bold mb-1">Stack:</div>
-          <ul class="list-disc pl-5 space-y-0.5">
-            <li>Nuxt 3 + Vue 3 + TypeScript</li>
-            <li>Tailwind 3.4 + custom CSS (paralel dgn Next.js versi original)</li>
-            <li>Postgres 16 / Neon (free tier 0.5 GB + 191.9 compute-hr)</li>
-            <li>Auth via sealed cookies (h3 useSession)</li>
-            <li>ExcelJS untuk multi-sheet export</li>
-          </ul>
-        </div>
-        <div class="text-[11px] text-[#9CA3AF] text-center pt-2">
-          MIT License — Bebas dipakai untuk lomba kampung manapun. Merdeka!
+        <form class="space-y-3.5" @submit.prevent="saveProfil">
+          <div>
+            <label for="prof-app" class="label">Nama Aplikasi / Panitia</label>
+            <input id="prof-app" v-model="profilForm.appName" class="input" placeholder="Contoh: Lomba Kampung" />
+          </div>
+          <div>
+            <label for="prof-kampung" class="label">Nama Kampung / Wilayah</label>
+            <input id="prof-kampung" v-model="profilForm.kampungName" class="input" placeholder="Contoh: Kampung Kadu Jaya" />
+          </div>
+          <div>
+            <label for="prof-tahun" class="label">Label Tahun / Edisi HUT RI</label>
+            <input id="prof-tahun" v-model="profilForm.tahunAktif" class="input" placeholder="Contoh: HUT RI ke-81 (2026)" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" :disabled="savingProfil">
+            <i class="fas" :class="savingProfil ? 'fa-spinner fa-spin' : 'fa-save'" aria-hidden="true" />
+            <span>{{ savingProfil ? "Menyimpan..." : "Simpan Profil" }}</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- ==================== Tab: Tentang ==================== -->
+      <div v-if="activeTab === 'tentang'" class="card p-5 sm:p-6 max-w-[680px]">
+        <h2 class="text-sm font-extrabold text-[#111827] mb-3 flex items-center gap-2">
+          <i class="fas fa-circle-info text-primary" aria-hidden="true" />
+          <span>Tentang Aplikasi</span>
+        </h2>
+        <div class="space-y-3.5 text-sm text-[#374151] leading-relaxed">
+          <p>
+            <strong>{{ cfg?.appName || "Lomba Kampung" }}</strong> adalah sistem manajemen perlombaan 17 Agustus untuk memudahkan panitia kampung mengelola seluruh rangkaian acara dari pendaftaran warga hingga pengumuman juara.
+          </p>
+          <div class="bg-[#F9FAFB] border border-[#EEF0F4] rounded-xl p-4 text-xs">
+            <div class="font-extrabold text-[#111827] mb-2">Fitur Utama Panitia:</div>
+            <ul class="list-disc pl-5 space-y-1 text-[#4B5563]">
+              <li>Pendaftaran warga secara online tanpa login beserta kartu peserta PNG</li>
+              <li>Antrean verifikasi (approval) dan input manual peserta di lokasi</li>
+              <li>Absensi kehadiran peserta dan export daftar peserta ke Excel / PNG</li>
+              <li>Sistem penentuan babak Kualifikasi, Semi Final, Final, dan Juara 1–3</li>
+              <li>Arsip backup data JSON dan pengaturan profil kampung</li>
+            </ul>
+          </div>
+          <div class="text-xs text-[#6B7280] text-center pt-1">
+            Dirancang khusus untuk memeriahkan Hari Kemerdekaan RI — Merdeka!
+          </div>
         </div>
       </div>
-    </div>
+    </template>
   </AdminShell>
 </template>
-

@@ -31,12 +31,19 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: "id" },
       meta: [
         { charset: "utf-8" },
-        { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=5" },
+        { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" },
         { name: "description", content: "Manajemen Perlombaan 17 Agustus Tingkat Kampung" },
+        { name: "theme-color", content: "#C81414" },
       ],
       link: [
         { rel: "icon", type: "image/webp", href: "/logo.webp" },
         { rel: "apple-touch-icon", href: "/logo.webp" },
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" },
+        {
+          rel: "stylesheet",
+          href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap",
+        },
         { rel: "preconnect", href: "https://cdnjs.cloudflare.com", crossorigin: "" },
         {
           rel: "stylesheet",

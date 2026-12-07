@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// Public home — list lomba with category filter (client-side, no URL change).
-// Vue 3 port of app/page.tsx + app/home-client.tsx, with festive UI/UX polish.
+// Public home — festive Merdeka landing & lomba directory with instant search,
+// accessible category filter chips, sort controls, loading skeleton, and error retry.
 import type { LombaSlim, KategoriSlim } from "~/utils/types";
 import { KAT_ICON, DEFAULT_KAT_ICON } from "~/utils/constants";
+import { activeChipStyle } from "~/utils/color";
 import {
   formatTanggalLomba,
   lombaTimeStatus,
@@ -11,9 +12,7 @@ import {
   type LombaTimeStatus,
 } from "~/utils/format";
 
-useHead({ title: "Lomba Kampung" });
-
-const { data } = await useFetch<{
+const { data, pending, error, refresh } = await useFetch<{
   lomba: LombaSlim[];
   kategori: KategoriSlim[];
   cfg: { appName: string; kampungName: string; tahunAktif: string };
@@ -22,8 +21,12 @@ const { data } = await useFetch<{
 const lomba = computed<LombaSlim[]>(() => (data.value?.lomba ?? []) as LombaSlim[]);
 const kats = computed<KategoriSlim[]>(() => (data.value?.kategori ?? []) as KategoriSlim[]);
 const cfg = computed(() => data.value?.cfg);
-// Checked client-side on mount so /api/public/home stays 100% CDN-cacheable
-// without risking cross-user edge cache poisoning.
+
+useHead(() => ({
+  title: cfg.value?.appName || "Lomba Kampung",
+}));
+
+// Checked client-side so /api/public/home stays 100% CDN-cacheable
 const isAdmin = ref(false);
 onMounted(async () => {
   try {
@@ -36,21 +39,13 @@ onMounted(async () => {
   }
 });
 
-const activeKat = ref<string | null>(null);
-const search = ref("");
-// Sort: "default" preserves the API's natural order (urutan, then id). "date"
-// sorts by the earliest jadwal tanggal across eligible kategori; lomba with
-// no jadwal are pushed to the end.
-const sortBy = ref<"default" | "date-asc" | "date-desc">("default");
+// Persist filter state across back-navigation from /lomba/[id]
+const activeKat = useState<string | null>("public:home:kat", () => null);
+const search = useState<string>("public:home:search", () => "");
+const sortBy = useState<"default" | "date-asc" | "date-desc">("public:home:sort", () => "default");
 
 const katMap = computed(() => new Map<string, KategoriSlim>(kats.value.map((k) => [k.id, k] as const)));
 
-// Per-publicName count of LOMBA (not peserta). A lomba contributes +1 to each
-// publicName it is eligible for — a single "Lomba Anak" with both k_anak_l and
-// k_anak_p eligible still counts as 1 Anak lomba, not 2, because the user
-// reads "Anak (5)" as "5 lomba, kategori Anak". The previous implementation
-// used the API's per-kategori peserta count which made "Anak (187)" mean 187
-// pendaftar — confusing on a filter chip.
 const countByPublicName = computed(() => {
   const m = new Map<string, number>();
   for (const l of lomba.value) {
@@ -73,7 +68,6 @@ const availablePublicKats = computed(() => {
     const publicName = displayKategoriName(k.id, k);
     if (seen.has(publicName)) continue;
     seen.add(publicName);
-    // Show kategori in chip row only if at least 1 lomba is eligible for it.
     if ((countByPublicName.value.get(publicName) ?? 0) > 0) {
       out.push({ publicName, sample: k });
     }
@@ -81,8 +75,6 @@ const availablePublicKats = computed(() => {
   return out;
 });
 
-// Earliest jadwal timestamp across a lomba's eligible kategori. null when none
-// of the kategori have a tanggal set.
 function earliestJadwalTs(l: LombaSlim): number | null {
   const withTanggal = (Array.isArray(l.kategoriEligible) ? l.kategoriEligible : [])
     .map((kid) => l.jadwalByKategori?.[kid]?.tanggal)
@@ -94,35 +86,48 @@ function earliestJadwalTs(l: LombaSlim): number | null {
 const visibleLomba = computed(() => {
   const q = search.value.trim().toLowerCase();
   const filtered = lomba.value.filter((l) => {
+    const eligible = Array.isArray(l.kategoriEligible) ? l.kategoriEligible : [];
     if (activeKat.value) {
-      const hasMatch = (Array.isArray(l.kategoriEligible) ? l.kategoriEligible : []).some(
+      const hasMatch = eligible.some(
         (kid) => displayKategoriName(kid, katMap.value.get(kid)) === activeKat.value
       );
       if (!hasMatch) return false;
     }
-    if (q && !l.nama.toLowerCase().includes(q)) return false;
+    if (q) {
+      const inName = l.nama.toLowerCase().includes(q);
+      const inDesc = (l.deskripsi || "").toLowerCase().includes(q);
+      const inKat = eligible.some((kid) =>
+        displayKategoriName(kid, katMap.value.get(kid)).toLowerCase().includes(q)
+      );
+      if (!inName && !inDesc && !inKat) return false;
+    }
     return true;
   });
-  // Apply sort. date-asc/date-desc push null-tanggal lomba to the bottom
-  // regardless of direction so "belum dijadwalkan" never clutters the top.
   if (sortBy.value === "default") return filtered;
   const sorted = [...filtered];
   sorted.sort((a, b) => {
     const ta = earliestJadwalTs(a);
     const tb = earliestJadwalTs(b);
     if (ta == null && tb == null) return 0;
-    if (ta == null) return 1; // null → always last
+    if (ta == null) return 1;
     if (tb == null) return -1;
     return sortBy.value === "date-asc" ? ta - tb : tb - ta;
   });
   return sorted;
 });
 
-const isFiltered = computed(() => search.value.trim() !== "" || activeKat.value !== null);
+const isFiltered = computed(
+  () => search.value.trim() !== "" || activeKat.value !== null || sortBy.value !== "default"
+);
+
+function resetFilters() {
+  search.value = "";
+  activeKat.value = null;
+  sortBy.value = "default";
+}
 
 const totalPeserta = computed(() => lomba.value.reduce((s, l) => s + (l.count ?? 0), 0));
 
-// Static badge map — one allocation per module load, not per call.
 const TIME_STATUS_BADGE: Record<LombaTimeStatus, { label: string; cls: string }> = {
   "akan-datang": { label: "Akan Datang", cls: "pill pill-soon" },
   "sedang-berlangsung": { label: "Berlangsung", cls: "pill pill-live" },
@@ -131,17 +136,16 @@ const TIME_STATUS_BADGE: Record<LombaTimeStatus, { label: string; cls: string }>
 };
 
 function timeStatusBadge(l: LombaSlim) {
+  if (l.status === "selesai") {
+    return { label: "Selesai", cls: "pill pill-success" };
+  }
   const ts = lombaTimeStatus(l.jadwalByKategori, l.kategoriEligible);
-  // Lomba with no jadwal yet but already has peserta → mark as "live" so
-  // admins/visitors see the lomba is actively running, not just empty.
   if (ts === "belum-dijadwalkan" && (l.count ?? 0) > 0) {
-    return TIME_STATUS_BADGE["sedang-berlangsung"];
+    return { label: "Kualifikasi", cls: "pill pill-live" };
   }
   return TIME_STATUS_BADGE[ts];
 }
 
-// Earliest jadwal across a list of kategori IDs (used for the date pill on
-// each lomba card). Returns null when none of the kategori have a tanggal.
 function earliestJadwal(l: LombaSlim, kategoriIds: string[]) {
   const withTanggal = kategoriIds
     .map((kid) => l.jadwalByKategori?.[kid])
@@ -151,282 +155,338 @@ function earliestJadwal(l: LombaSlim, kategoriIds: string[]) {
     null
   );
 }
-
-// Count-up animation — initializes to source value so SSR and client initial
-// hydration match cleanly, then animates on client mount / updates.
-function useCountUp(source: Ref<number>, durationMs = 900) {
-  const current = ref(source.value);
-  let rafId: number | null = null;
-
-  function animate(from: number, to: number) {
-    if (typeof window === "undefined") {
-      current.value = to;
-      return;
-    }
-    if (rafId != null) cancelAnimationFrame(rafId);
-    const start = performance.now();
-    function tick(now: number) {
-      const t = Math.min((now - start) / durationMs, 1);
-      // ease-out cubic — fast start, gentle settle
-      const eased = 1 - Math.pow(1 - t, 3);
-      current.value = Math.round(from + (to - from) * eased);
-      if (t < 1) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        rafId = null;
-      }
-    }
-    rafId = requestAnimationFrame(tick);
-  }
-
-  onMounted(() => {
-    if (source.value > 0) animate(0, source.value);
-  });
-
-  watch(source, (val, prev) => {
-    animate(prev ?? 0, val);
-  });
-
-  onBeforeUnmount(() => {
-    if (rafId != null) cancelAnimationFrame(rafId);
-  });
-
-  return current;
-}
-
-const displayedLombaCount = useCountUp(computed(() => lomba.value.length));
-const displayedPesertaCount = useCountUp(computed(() => totalPeserta.value));
 </script>
 
 <template>
   <div class="mobile-page">
-    <!-- Festive header -->
+    <!-- Sticky Merah Putih Header -->
     <header class="app-header">
       <div class="header-content header-content-wide">
-        <div class="logo flex-1 min-w-0">
-          <img src="/logo.webp" alt="Logo IPPeKa" class="w-7 h-7 rounded-full object-cover bg-white/10 flex-shrink-0" />
-          <span class="truncate min-w-0">{{ cfg?.appName || "Lomba Kampung" }}</span>
-        </div>
-        <NuxtLink v-if="isAdmin" to="/admin" class="ml-auto text-sm font-semibold bg-white/20 px-3 py-1.5 rounded-full flex items-center gap-1.5 no-underline text-white flex-shrink-0">
-          <i class="fas fa-gauge-high" />
-          <span class="hidden sm:inline">Admin</span>
+        <NuxtLink to="/" class="logo flex-1 min-w-0 no-underline text-white">
+          <img
+            src="/logo.webp"
+            alt="Logo IPPeKa"
+            width="30"
+            height="30"
+            class="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover bg-white/15 ring-1 ring-white/30 flex-shrink-0"
+          />
+          <span class="truncate min-w-0 font-extrabold tracking-tight">{{ cfg?.appName || "Lomba Kampung" }}</span>
         </NuxtLink>
-        <NuxtLink v-else to="/admin/login" class="ml-auto text-sm opacity-80 text-white flex-shrink-0" title="Login Admin" aria-label="Login Admin">
-          <i class="fas fa-user-shield" />
+        <NuxtLink
+          v-if="isAdmin"
+          to="/admin"
+          class="ml-auto inline-flex items-center gap-1.5 px-3.5 min-h-[38px] rounded-full text-xs sm:text-sm font-bold bg-white/20 hover:bg-white/30 border border-white/25 text-white no-underline transition-colors flex-shrink-0"
+        >
+          <i class="fas fa-gauge-high" aria-hidden="true" />
+          <span>Dashboard</span>
+        </NuxtLink>
+        <NuxtLink
+          v-else
+          to="/admin/login"
+          class="ml-auto inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-full text-xs font-bold bg-white/12 hover:bg-white/25 border border-white/20 text-white no-underline transition-colors flex-shrink-0"
+          title="Login Panitia / Admin"
+          aria-label="Login Admin"
+        >
+          <i class="fas fa-user-shield text-sm" aria-hidden="true" />
+          <span class="hidden sm:inline">Panitia</span>
         </NuxtLink>
       </div>
     </header>
 
-    <!-- Festive hero -->
-    <div class="hero-festive anim-fade-up">
-      <div class="hero-pill mb-2 anim-scale-in" style="animation-delay: 80ms">
-        <span>🇮🇩</span>
-        <span>{{ cfg?.tahunAktif || "HUT RI ke-81 (2026)" }}</span>
+    <!-- Festive Merdeka Hero -->
+    <section class="hero-festive">
+      <div class="max-w-[760px] mx-auto relative z-[1]">
+        <div class="hero-pill mb-2.5">
+          <IndonesiaFlag />
+          <span>{{ cfg?.tahunAktif || "HUT RI ke-81 (2026)" }}</span>
+        </div>
+        <h1>Perlombaan 17 Agustus</h1>
+        <p>{{ cfg?.kampungName || "Kampung Kadu Jaya" }}</p>
+        <div class="mt-4 flex items-center justify-center gap-2.5 text-xs font-bold flex-wrap">
+          <span class="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur px-3.5 py-1.5 rounded-full border border-white/25 tabular-nums">
+            <i class="fas fa-trophy text-[#FDE047]" aria-hidden="true" />
+            <span>{{ lomba.length }} lomba</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur px-3.5 py-1.5 rounded-full border border-white/25 tabular-nums">
+            <i class="fas fa-users text-[#FDE047]" aria-hidden="true" />
+            <span>{{ totalPeserta }} pendaftar</span>
+          </span>
+        </div>
       </div>
-      <h1 class="anim-scale-in" style="animation-delay: 140ms">Perlombaan 17 Agustus</h1>
-      <p class="anim-fade-up" style="animation-delay: 220ms">{{ cfg?.kampungName || "Kampung Kadu Jaya" }}</p>
-      <div class="mt-3 flex items-center justify-center gap-2 text-[12px] font-semibold flex-wrap anim-fade-up" style="animation-delay: 300ms">
-        <span class="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur px-3 py-1.5 rounded-full border border-white/20 anim-wiggle">
-          <i class="fas fa-trophy" /> {{ displayedLombaCount }} lomba
-        </span>
-        <span class="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur px-3 py-1.5 rounded-full border border-white/20 anim-wiggle">
-          <i class="fas fa-users" /> {{ displayedPesertaCount }} pendaftar
-        </span>
-      </div>
-    </div>
+    </section>
 
     <main class="app-content w-full lg:max-w-[1100px] mx-auto">
-      <!-- Cara daftar mini-section -->
-      <div v-if="!isFiltered" class="how-to anim-fade-up" style="animation-delay: 80ms">
-        <div class="how-to-step" style="animation-delay: 180ms">
-          <div class="step-num anim-celebrate" style="animation-delay: 280ms">1</div>
-          <span class="step-icon">👀</span>
-          <div class="step-label">Pilih lomba</div>
-        </div>
-        <div class="how-to-step" style="animation-delay: 260ms">
-          <div class="step-num anim-celebrate" style="animation-delay: 360ms">2</div>
-          <span class="step-icon">📝</span>
-          <div class="step-label">Isi form</div>
-        </div>
-        <div class="how-to-step" style="animation-delay: 340ms">
-          <div class="step-num anim-celebrate" style="animation-delay: 440ms">3</div>
-          <span class="step-icon">🏆</span>
-          <div class="step-label">Siap lomba!</div>
-        </div>
-      </div>
-
-      <!-- Search bar -->
-      <div class="search-festive anim-fade-up" style="animation-delay: 120ms">
-        <i class="fas fa-search search-icon" />
-        <input
-          v-model="search"
-          type="text"
-          placeholder="Cari nama lomba..."
-          aria-label="Cari nama lomba"
-        />
-        <button
-          v-if="search"
-          type="button"
-          aria-label="Bersihkan pencarian"
-          class="search-clear"
-          @click="search = ''"
-        >
-          <i class="fas fa-xmark text-[12px]" />
-        </button>
-      </div>
-
-      <!-- Filter chips -->
-      <div class="-mx-4 px-4 mt-3 overflow-x-auto anim-fade-up" style="animation-delay: 160ms">
-        <div class="flex gap-2 min-w-max pb-1">
-          <button
-            type="button"
-            :class="['chip', { active: activeKat === null }]"
-            @click="activeKat = null"
-          >
-            <i class="fas fa-trophy text-[10px]" /> Semua ({{ lomba.length }})
-          </button>
-          <button
-            v-for="{ publicName, sample: k } in availablePublicKats"
-            :key="publicName"
-            type="button"
-            :class="['chip', { active: activeKat === publicName }]"
-            :style="activeKat === publicName ? {
-              background: k.colorBg || '#E11D1D',
-              borderColor: k.colorBorder || k.colorBg || '#E11D1D',
-              color: k.colorText || '#FFFFFF',
-              boxShadow: `0 4px 12px ${k.colorBg || '#E11D1D'}50`,
-            } : {}"
-            @click="activeKat = activeKat === publicName ? null : publicName"
-          >
-            <span>{{ KAT_ICON[k.icon || 'fa-user'] || DEFAULT_KAT_ICON }}</span>
-            {{ publicName }} ({{ countByPublicName.get(publicName) ?? 0 }})
-          </button>
+      <!-- Compact single-row "Cara Ikut" ribbon (keeps lomba cards above the fold!) -->
+      <div
+        v-if="!isFiltered && !error"
+        class="bg-white/90 backdrop-blur border border-[#F2DADA] rounded-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 mb-5 shadow-sm"
+      >
+        <div class="grid grid-cols-3 gap-2 sm:gap-4 items-center">
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2.5 text-center sm:text-left">
+            <span class="w-6 h-6 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0 shadow-sm">1</span>
+            <span class="text-[11px] sm:text-xs font-bold text-[#1F2937] leading-tight">Pilih lomba</span>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2.5 text-center sm:text-left border-x border-[#F3E2E2] px-2">
+            <span class="w-6 h-6 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0 shadow-sm">2</span>
+            <span class="text-[11px] sm:text-xs font-bold text-[#1F2937] leading-tight">Isi form cepat</span>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2.5 text-center sm:text-left">
+            <span class="w-6 h-6 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0 shadow-sm">3</span>
+            <span class="text-[11px] sm:text-xs font-bold text-[#1F2937] leading-tight">Siap berlomba!</span>
+          </div>
         </div>
       </div>
 
-      <!-- Sort row: dropdown to sort by lomba date. Sits BELOW the chip row so
-           the horizontal scroll on chips stays uncluttered; the chip row already
-           has its own scroll container. -->
-      <div class="flex items-center gap-2 mt-2 anim-fade-up" style="animation-delay: 180ms">
-        <span class="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">Sort</span>
-        <div class="inline-flex rounded-full border-2 border-[#E5E7EB] bg-white overflow-hidden text-[11px] font-semibold">
-          <button
-            type="button"
-            :class="['px-3 py-1.5 transition-colors', sortBy === 'default' ? 'bg-primary text-white' : 'text-[#6B7280] hover:text-primary']"
-            @click="sortBy = 'default'"
-          >
-            <i class="fas fa-layer-group text-[9px]" /> Default
-          </button>
-          <button
-            type="button"
-            :class="['px-3 py-1.5 border-l-2 transition-colors', sortBy === 'date-asc' ? 'bg-primary text-white border-primary' : 'text-[#6B7280] hover:text-primary border-[#E5E7EB]']"
-            @click="sortBy = 'date-asc'"
-          >
-            <i class="far fa-calendar-alt text-[9px]" /> Terdekat
-          </button>
-          <button
-            type="button"
-            :class="['px-3 py-1.5 border-l-2 transition-colors', sortBy === 'date-desc' ? 'bg-primary text-white border-primary' : 'text-[#6B7280] hover:text-primary border-[#E5E7EB]']"
-            @click="sortBy = 'date-desc'"
-          >
-            <i class="far fa-calendar-alt text-[9px]" /> Terjauh
-          </button>
+      <!-- Error State -->
+      <StateError
+        v-if="error"
+        title="Gagal Memuat Daftar Lomba"
+        message="Tidak dapat mengambil daftar lomba saat ini. Periksa koneksi internet Anda lalu coba lagi."
+        :retrying="pending"
+        @retry="() => refresh()"
+      />
+
+      <!-- Loading Skeleton -->
+      <template v-else-if="pending && !data">
+        <div class="h-11 shimmer-box mb-3" />
+        <div class="flex gap-2 mb-5">
+          <div v-for="n in 4" :key="n" class="h-10 w-24 shimmer-box rounded-full" />
         </div>
-        <button
-          v-if="sortBy !== 'default'"
-          type="button"
-          class="text-[10px] text-[#9CA3AF] hover:text-primary font-semibold inline-flex items-center gap-1"
-          @click="sortBy = 'default'"
-        >
-          <i class="fas fa-undo" /> Reset
-        </button>
-      </div>
-
-      <!-- Result count + reset -->
-      <div v-if="isFiltered" class="flex items-center justify-between text-[12px] text-[#6B7280] mt-3 mb-3 anim-fade-up">
-        <span>
-          Menampilkan <strong class="text-[#1F2937]">{{ visibleLomba.length }}</strong> dari {{ lomba.length }} lomba
-          <span v-if="activeKat" class="text-[#9CA3AF]"> · <strong>{{ activeKat }}</strong></span>
-        </span>
-        <button type="button" class="text-primary font-semibold hover:underline cursor-pointer" @click="search = ''; activeKat = null">
-          <i class="fas fa-xmark text-[10px]" /> Reset
-        </button>
-      </div>
-
-      <!-- Lomba grid -->
-      <div v-if="visibleLomba.length === 0" class="empty-state anim-fade-up">
-        <span class="empty-emoji">🔍</span>
-        <div class="empty-title">Tidak ada lomba yang cocok</div>
-        <p class="empty-text">Coba kata kunci lain atau ubah filter kategori.</p>
-        <button type="button" class="btn btn-secondary btn-sm mt-4" @click="search = ''; activeKat = null">
-          <i class="fas fa-rotate-left" /> Reset filter
-        </button>
-      </div>
-      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        <NuxtLink
-          v-for="(l, i) in visibleLomba"
-          :key="l.id"
-          :to="`/lomba/${l.id}`"
-          class="lomba-card group anim-fade-up"
-          :style="{ animationDelay: `${Math.min(i, 8) * 40}ms` }"
-          style="text-decoration: none; color: inherit"
-        >
-          <div class="lomba-icon">{{ l.emoji }}</div>
-          <div class="lomba-info flex flex-col gap-2 min-w-0 flex-1">
-            <div class="flex items-center gap-2 flex-wrap pr-6">
-              <h3 class="flex-1 min-w-0 break-words">{{ l.nama }}</h3>
-              <span
-                v-if="timeStatusBadge(l)"
-                :class="timeStatusBadge(l)!.cls"
-              >{{ timeStatusBadge(l)!.label }}</span>
-              <span
-                v-if="l.pendaftaranDibuka === false"
-                class="pill pill-closed"
-              >
-                <i class="fas fa-lock" /> Ditutup
-              </span>
-            </div>
-            <p v-if="l.deskripsi" class="text-[11px] text-[#6B7280] line-clamp-2 leading-relaxed break-words">{{ l.deskripsi }}</p>
-            <!-- Tags + tanggal (grouped by public name) -->
-            <div v-if="Array.isArray(l.kategoriEligible) && l.kategoriEligible.length > 0" class="flex flex-col gap-1.5">
-              <div
-                v-for="{ publicName, kategoriIds } in groupKategoriByPublicName(
-                  l.kategoriEligible.filter((kid) => !!katMap.get(kid)),
-                  katMap as unknown as Map<string, { nama: string }>
-                )"
-                :key="publicName"
-                class="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2 sm:flex-wrap text-[10px]"
-              >
-                <KatTag
-                  :nama="publicName"
-                  :color-bg="katMap.get(kategoriIds[0])?.colorBg"
-                  :color-text="katMap.get(kategoriIds[0])?.colorText"
-                  :color-border="katMap.get(kategoriIds[0])?.colorBorder"
-                />
-                <span v-if="earliestJadwal(l, kategoriIds)" class="text-[10px] text-[#6B7280] flex items-center gap-1">
-                  <i class="far fa-calendar text-[10px] text-primary" />
-                  <span class="font-semibold text-[#374151]">{{ formatTanggalLomba(earliestJadwal(l, kategoriIds)!.tanggal, 'short') }}</span>
-                  <span v-if="earliestJadwal(l, kategoriIds)!.jam" class="text-[#9CA3AF]">· {{ earliestJadwal(l, kategoriIds)!.jam }}</span>
-                </span>
-                <span v-else class="text-[10px] text-[#9CA3AF] italic">Belum dijadwalkan</span>
-              </div>
-            </div>
-            <!-- Peserta count -->
-            <div v-if="(l.count ?? 0) > 0" class="self-start peserta-chip">
-              <i class="fas fa-users text-[11px]" />
-              <span>{{ l.count }} peserta</span>
-            </div>
-            <div v-else class="self-start inline-flex items-center gap-1.5 text-[11px] text-[#9CA3AF] italic">
-              <i class="fas fa-user-slash text-[10px]" />
-              <span>Belum ada peserta</span>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div v-for="n in 4" :key="n" class="bg-white border border-[#E6E9EF] rounded-2xl p-4 flex gap-3.5">
+            <div class="w-14 h-14 shimmer-box rounded-xl flex-shrink-0" />
+            <div class="flex-1 space-y-2.5">
+              <div class="h-4 w-2/3 shimmer-box" />
+              <div class="h-3 w-full shimmer-box" />
+              <div class="h-6 w-1/2 shimmer-box rounded-full" />
             </div>
           </div>
-        </NuxtLink>
-      </div>
+        </div>
+      </template>
 
-      <p v-if="!isFiltered" class="text-center text-[11px] text-[#9CA3AF] mt-4">
-        Kapasitas tanpa batas — daftar kapan saja ✨
-      </p>
+      <template v-else>
+        <h2 class="sr-only">Daftar Perlombaan</h2>
+
+        <!-- Unified Search + Sort toolbar -->
+        <div class="flex flex-col md:flex-row md:items-center gap-2.5 mb-3">
+          <div class="search-festive flex-1">
+            <i class="fas fa-search search-icon" aria-hidden="true" />
+            <input
+              v-model="search"
+              type="search"
+              placeholder="Cari lomba atau kategori..."
+              aria-label="Cari lomba, deskripsi, atau kategori"
+            />
+            <button
+              v-if="search"
+              type="button"
+              aria-label="Bersihkan pencarian"
+              class="search-clear"
+              @click="search = ''"
+            >
+              <i class="fas fa-xmark text-xs" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div
+            class="flex items-center gap-2 flex-wrap flex-shrink-0"
+            role="group"
+            aria-label="Urutkan daftar lomba"
+          >
+            <span class="text-[11px] font-bold text-[#6B7280] uppercase tracking-wider">Urutkan</span>
+            <div class="inline-flex rounded-xl border border-[#D8DDE6] bg-white p-0.5 shadow-sm">
+              <button
+                type="button"
+                :aria-pressed="sortBy === 'default'"
+                :class="[
+                  'px-3 py-2 rounded-[9px] text-xs font-bold transition-colors min-h-[36px] inline-flex items-center gap-1.5',
+                  sortBy === 'default' ? 'bg-primary text-white shadow-sm' : 'text-[#4B5563] hover:text-primary',
+                ]"
+                @click="sortBy = 'default'"
+              >
+                <i class="fas fa-layer-group text-[10px]" aria-hidden="true" />
+                <span>Default</span>
+              </button>
+              <button
+                type="button"
+                :aria-pressed="sortBy === 'date-asc'"
+                :class="[
+                  'px-3 py-2 rounded-[9px] text-xs font-bold transition-colors min-h-[36px] inline-flex items-center gap-1.5',
+                  sortBy === 'date-asc' ? 'bg-primary text-white shadow-sm' : 'text-[#4B5563] hover:text-primary',
+                ]"
+                @click="sortBy = 'date-asc'"
+              >
+                <i class="far fa-calendar-alt text-[10px]" aria-hidden="true" />
+                <span>Terdekat</span>
+              </button>
+              <button
+                type="button"
+                :aria-pressed="sortBy === 'date-desc'"
+                :class="[
+                  'px-3 py-2 rounded-[9px] text-xs font-bold transition-colors min-h-[36px] inline-flex items-center gap-1.5',
+                  sortBy === 'date-desc' ? 'bg-primary text-white shadow-sm' : 'text-[#4B5563] hover:text-primary',
+                ]"
+                @click="sortBy = 'date-desc'"
+              >
+                <i class="far fa-calendar-alt text-[10px]" aria-hidden="true" />
+                <span>Terjauh</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category Filter Chips (scrollbar-free, WCAG AA active contrast) -->
+        <div class="relative mb-5">
+          <div
+            class="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar"
+            role="group"
+            aria-label="Filter kategori lomba"
+          >
+            <div class="flex gap-2 min-w-max py-1">
+              <button
+                type="button"
+                :aria-pressed="activeKat === null"
+                :class="['chip', { active: activeKat === null }]"
+                @click="activeKat = null"
+              >
+                <i class="fas fa-trophy text-[11px]" aria-hidden="true" />
+                <span>Semua ({{ lomba.length }})</span>
+              </button>
+              <button
+                v-for="{ publicName, sample: k } in availablePublicKats"
+                :key="publicName"
+                type="button"
+                :aria-pressed="activeKat === publicName"
+                :class="['chip', { active: activeKat === publicName }]"
+                :style="activeKat === publicName ? activeChipStyle(k) : {}"
+                @click="activeKat = activeKat === publicName ? null : publicName"
+              >
+                <span aria-hidden="true">{{ KAT_ICON[k.icon || 'fa-user'] || DEFAULT_KAT_ICON }}</span>
+                <span>{{ publicName }} ({{ countByPublicName.get(publicName) ?? 0 }})</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Filter Summary Bar -->
+        <div
+          v-if="isFiltered"
+          aria-live="polite"
+          class="flex items-center justify-between gap-2 text-xs text-[#4B5563] bg-white/85 border border-[#E6E9EF] rounded-xl px-3.5 py-2 mb-4"
+        >
+          <span>
+            Menampilkan <strong class="text-[#111827]">{{ visibleLomba.length }}</strong> dari {{ lomba.length }} lomba
+            <span v-if="activeKat"> · kategori <strong class="text-[#111827]">{{ activeKat }}</strong></span>
+          </span>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-primary hover:bg-[#FEF2F2] font-bold transition-colors cursor-pointer"
+            @click="resetFilters"
+          >
+            <i class="fas fa-rotate-left text-[10px]" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <!-- Empty States -->
+        <div v-if="lomba.length === 0" class="empty-state">
+          <span class="empty-emoji" aria-hidden="true">🎪</span>
+          <div class="empty-title">Belum ada lomba yang diumumkan</div>
+          <p class="empty-text">Panitia sedang menyiapkan daftar perlombaan 17 Agustus. Cek lagi sebentar lagi ya!</p>
+        </div>
+        <div v-else-if="visibleLomba.length === 0" class="empty-state">
+          <span class="empty-emoji" aria-hidden="true">🔍</span>
+          <div class="empty-title">Tidak ada lomba yang cocok</div>
+          <p class="empty-text">Coba kata kunci lain atau pilih kategori "Semua".</p>
+          <button type="button" class="btn btn-secondary btn-sm mt-4" @click="resetFilters">
+            <i class="fas fa-rotate-left" aria-hidden="true" />
+            <span>Reset filter</span>
+          </button>
+        </div>
+
+        <!-- Lomba Cards Grid -->
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <NuxtLink
+            v-for="l in visibleLomba"
+            :key="l.id"
+            :to="`/lomba/${l.id}`"
+            class="lomba-card group"
+          >
+            <div class="flex items-start gap-3.5 flex-1">
+              <div class="lomba-icon" aria-hidden="true">{{ l.emoji }}</div>
+              <div class="lomba-info flex flex-col gap-2 min-w-0 flex-1">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="min-w-0 break-words group-hover:text-primary transition-colors">{{ l.nama }}</h3>
+                  <div class="flex items-center gap-1 flex-shrink-0 flex-wrap justify-end">
+                    <span v-if="timeStatusBadge(l)" :class="timeStatusBadge(l)!.cls">
+                      {{ timeStatusBadge(l)!.label }}
+                    </span>
+                    <span v-if="l.pendaftaranDibuka === false" class="pill pill-closed">
+                      <i class="fas fa-lock text-[9px]" aria-hidden="true" />
+                      <span>Tutup</span>
+                    </span>
+                  </div>
+                </div>
+
+                <p v-if="l.deskripsi" class="text-xs text-[#4B5563] line-clamp-2 leading-relaxed break-words">
+                  {{ l.deskripsi }}
+                </p>
+
+                <!-- Categories + Schedule -->
+                <div
+                  v-if="Array.isArray(l.kategoriEligible) && l.kategoriEligible.length > 0"
+                  class="flex flex-wrap gap-1.5 pt-0.5"
+                >
+                  <div
+                    v-for="{ publicName, kategoriIds } in groupKategoriByPublicName(
+                      l.kategoriEligible.filter((kid) => !!katMap.get(kid)),
+                      katMap as unknown as Map<string, { nama: string }>
+                    )"
+                    :key="publicName"
+                    class="inline-flex items-center gap-1.5 bg-[#F9FAFB] border border-[#EEF0F4] rounded-full pr-2.5 py-0.5 pl-0.5"
+                  >
+                    <KatTag
+                      size="sm"
+                      :nama="publicName"
+                      :color-bg="katMap.get(kategoriIds[0])?.colorBg"
+                      :color-text="katMap.get(kategoriIds[0])?.colorText"
+                      :color-border="katMap.get(kategoriIds[0])?.colorBorder"
+                    />
+                    <span v-if="earliestJadwal(l, kategoriIds)" class="text-[11px] font-semibold text-[#374151] inline-flex items-center gap-1">
+                      <i class="far fa-calendar text-[10px] text-primary" aria-hidden="true" />
+                      <span>{{ formatTanggalLomba(earliestJadwal(l, kategoriIds)!.tanggal, 'short') }}</span>
+                      <span v-if="earliestJadwal(l, kategoriIds)!.jam" class="text-[#6B7280] font-normal">
+                        · {{ earliestJadwal(l, kategoriIds)!.jam }}
+                      </span>
+                    </span>
+                    <span v-else class="text-[11px] text-[#6B7280]">Jadwal menyusul</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card Footer -->
+            <div class="pt-2.5 mt-auto border-t border-[#F3F4F6] flex items-center justify-between gap-2">
+              <div v-if="(l.count ?? 0) > 0" class="peserta-chip">
+                <i class="fas fa-users text-[11px]" aria-hidden="true" />
+                <span class="tabular-nums">{{ l.count }} peserta</span>
+              </div>
+              <div v-else class="inline-flex items-center gap-1.5 text-xs text-[#6B7280]">
+                <i class="fas fa-user-plus text-[11px] text-[#9CA3AF]" aria-hidden="true" />
+                <span>Jadilah pendaftar pertama</span>
+              </div>
+              <span class="inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:translate-x-0.5 transition-transform">
+                <span>Detail</span>
+                <i class="fas fa-arrow-right text-[10px]" aria-hidden="true" />
+              </span>
+            </div>
+          </NuxtLink>
+        </div>
+
+        <p v-if="!isFiltered && lomba.length > 0" class="text-center text-xs text-[#6B7280] mt-6">
+          Gratis tanpa login — daftar kapan saja selama pendaftaran dibuka
+        </p>
+      </template>
     </main>
   </div>
 </template>

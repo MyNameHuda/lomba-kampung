@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
     lomba: {
       id: l.id, nama: l.nama, emoji: l.emoji, deskripsi: l.deskripsi,
       syarat: l.syarat, kategoriEligible: l.kategoriEligible,
-      status: l.status, faseEnabled: l.faseEnabled,
+      status: l.status, pendaftaranDibuka: l.pendaftaranDibuka, faseEnabled: l.faseEnabled,
       pjByKategori: l.pjByKategori, jadwalByKategori: l.jadwalByKategori,
       kategoriTutupAt: l.kategoriTutupAt,
     },

@@ -1,16 +1,13 @@
 <script setup lang="ts">
-// DownloadExcelButton — Vue 3 port of components/download-excel-button.tsx.
-// Same fetch+Blob pattern (reliable in all browsers per the original notes).
-// Auth-aware: 401 = "session expired", 5xx = JSON detail surfaced.
-//
-// `endpoint` is configurable so the same component can be reused for:
-//   - all-lomba export:  /api/admin/peserta-excel
-//   - per-lomba export:  /api/admin/peserta-excel/[id]
+// DownloadExcelButton — reliable fetch+Blob Excel export with consistent
+// sizing options (tile, sm/md secondary button, optional compact mobile label).
 import { useNotify } from "~/composables/useNotify";
 
 const props = withDefaults(
   defineProps<{
     variant?: "tile" | "btn-secondary";
+    size?: "sm" | "md";
+    hideLabelMobile?: boolean;
     label?: string;
     title?: string;
     iconClass?: string;
@@ -18,6 +15,8 @@ const props = withDefaults(
   }>(),
   {
     variant: "btn-secondary",
+    size: "md",
+    hideLabelMobile: false,
     label: "Download",
     iconClass: "fas fa-file-excel",
     endpoint: "/api/admin/peserta-excel",
@@ -87,7 +86,7 @@ async function trigger() {
     class="quick-tile info"
     @click="trigger"
   >
-    <div class="qicon">
+    <div class="qicon text-[#1E40AF]" aria-hidden="true">
       <i v-if="busy" class="fas fa-spinner fa-spin" />
       <i v-else :class="iconClass" />
     </div>
@@ -97,12 +96,13 @@ async function trigger() {
     v-else
     type="button"
     :disabled="busy"
-    :title="title"
-    :class="['btn', props.variant]"
+    :title="title || label"
+    :aria-label="label"
+    :class="['btn', props.variant, props.size === 'sm' ? 'btn-sm' : '']"
     @click="trigger"
   >
-    <i v-if="busy" class="fas fa-spinner fa-spin" />
-    <i v-else :class="iconClass" />
-    {{ label }}
+    <i v-if="busy" class="fas fa-spinner fa-spin" aria-hidden="true" />
+    <i v-else :class="iconClass" aria-hidden="true" />
+    <span :class="hideLabelMobile ? 'hidden md:inline' : ''">{{ label }}</span>
   </button>
 </template>

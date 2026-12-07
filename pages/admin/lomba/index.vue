@@ -1,6 +1,6 @@
 ﻿<script setup lang="ts">
-// Admin Lomba CRUD — Vue 3 port of app/admin/lomba/page.tsx + lomba-client.tsx + lomba-modal.tsx.
-// Full inline form (modal) for create/edit lomba with kategori, PJ list, jadwal.
+// Admin Lomba CRUD — safe explicit status transitions (no accidental 1-click flip),
+// responsive filter & sort toolbar, aligned cards, distinct icon action colors, and error retry.
 import AdminShell from "~/components/AdminShell.vue";
 import KatTag from "~/components/KatTag.vue";
 import { useNotify } from "~/composables/useNotify";
@@ -8,11 +8,19 @@ import { formatTanggalLomba, groupKategoriByPublicName } from "~/utils/format";
 
 useHead({ title: "Manajemen Lomba — Admin" });
 
-const { data, refresh } = await useFetch<any>("/api/admin/lomba?withCounts=1", { credentials: "include" });
+const { data, pending, error, refresh } = await useFetch<any>("/api/admin/lomba?withCounts=1", {
+  credentials: "include",
+});
 
 const items = ref<any[]>(data.value?.lomba ?? []);
+watch(data, (v) => {
+  if (v?.lomba) items.value = v.lomba;
+});
+
 const counts = computed<Record<number, number>>(() => data.value?.counts ?? {});
-const juaraSummary = computed<Record<number, { totalJuara: number; allReady: boolean }>>(() => data.value?.juaraSummary ?? {});
+const juaraSummary = computed<Record<number, { totalJuara: number; allReady: boolean }>>(
+  () => data.value?.juaraSummary ?? {}
+);
 const kats = computed<any[]>(() => data.value?.kats ?? []);
 const katMap = computed(() => new Map<string, any>(kats.value.map((k: any) => [k.id, k])));
 
@@ -27,11 +35,18 @@ const statusCounts = computed<Record<string, number>>(() => {
 const search = ref("");
 const statusFilter = ref<"all" | "aktif" | "selesai" | "draft">("all");
 const sortBy = ref<"urutan" | "nama" | "peserta">("urutan");
+const hasFilter = computed(() => search.value.trim() !== "" || statusFilter.value !== "all");
+
+function resetFilters() {
+  search.value = "";
+  statusFilter.value = "all";
+  sortBy.value = "urutan";
+}
 
 const visibleItems = computed(() => {
   const q = search.value.trim().toLowerCase();
-  let result = items.value.filter((l: any) => {
-    if (q && !l.nama.toLowerCase().includes(q)) return false;
+  const result = items.value.filter((l: any) => {
+    if (q && !l.nama.toLowerCase().includes(q) && !(l.deskripsi || "").toLowerCase().includes(q)) return false;
     if (statusFilter.value !== "all" && l.status !== statusFilter.value) return false;
     return true;
   });
@@ -42,7 +57,7 @@ const visibleItems = computed(() => {
   });
 });
 
-const STATUS_LABEL: any = { all: "Semua", aktif: "Aktif", selesai: "Selesai", draft: "Draft" };
+const STATUS_LABEL: Record<string, string> = { all: "Semua", aktif: "Aktif", selesai: "Selesai", draft: "Draft" };
 const STATUS_BADGE: Record<string, string> = {
   aktif: "status-approved",
   selesai: "status-hadir",
@@ -53,7 +68,6 @@ const notify = useNotify();
 const busy = ref<number | null>(null);
 const savingModal = ref(false);
 
-// Modal state
 const editing = ref<any | null>(null);
 const creating = ref(false);
 
@@ -76,7 +90,11 @@ async function saveLomba(formData: any) {
   savingModal.value = true;
   try {
     if (editing.value?.id) {
-      await $fetch(`/api/admin/lomba/${editing.value.id}`, { method: "PATCH", body: formData, credentials: "include" });
+      await $fetch(`/api/admin/lomba/${editing.value.id}`, {
+        method: "PATCH",
+        body: formData,
+        credentials: "include",
+      });
       notify.success("Lomba berhasil diperbarui");
     } else {
       await $fetch("/api/admin/lomba", { method: "POST", body: formData, credentials: "include" });
@@ -85,7 +103,6 @@ async function saveLomba(formData: any) {
     savingModal.value = false;
     closeModal();
     await refresh();
-    items.value = data.value?.lomba ?? [];
   } catch (e: any) {
     notify.error(e?.data?.statusMessage || "Gagal menyimpan lomba");
   } finally {
@@ -95,8 +112,10 @@ async function saveLomba(formData: any) {
 
 async function deleteLomba(l: any) {
   const ok = await notify.confirm({
-    title: "Hapus Lomba", message: `Hapus "${l.nama}"?\n\nSemua peserta yang terkait akan ikut terhapus.`,
-    confirmText: "Hapus", variant: "danger",
+    title: "Hapus Lomba",
+    message: `Hapus "${l.nama}"?\n\nSemua peserta dan data juara terkait akan ikut terhapus permanen.`,
+    confirmText: "Hapus Permanen",
+    variant: "danger",
   });
   if (!ok) return;
   busy.value = l.id;
@@ -104,42 +123,42 @@ async function deleteLomba(l: any) {
     await $fetch(`/api/admin/lomba/${l.id}`, { method: "DELETE", credentials: "include" });
     notify.success(`Lomba "${l.nama}" dihapus`);
     await refresh();
-    items.value = data.value?.lomba ?? [];
   } catch {
-    notify.error("Gagal hapus lomba");
+    notify.error("Gagal menghapus lomba");
   } finally {
     busy.value = null;
   }
 }
 
-async function toggleStatus(l: any) {
-  const next = l.status === "aktif" ? "selesai" : "aktif";
+async function aktifkanDraft(l: any) {
+  const ok = await notify.confirm({
+    title: "Publikasikan Lomba",
+    message: `Ubah status "${l.nama}" dari Draft menjadi Aktif?\n\nLomba akan langsung tampil di halaman publik.`,
+    confirmText: "Aktifkan",
+    variant: "default",
+  });
+  if (!ok) return;
   busy.value = l.id;
   try {
-    await $fetch(`/api/admin/lomba/${l.id}`, { method: "PATCH", body: { status: next }, credentials: "include" });
-    items.value = items.value.map((x: any) => x.id === l.id ? { ...x, status: next } : x);
-    notify.success(`Status lomba diubah ke ${next}`);
+    await $fetch(`/api/admin/lomba/${l.id}`, { method: "PATCH", body: { status: "aktif" }, credentials: "include" });
+    items.value = items.value.map((x: any) => (x.id === l.id ? { ...x, status: "aktif" } : x));
+    notify.success(`"${l.nama}" sekarang Aktif di halaman publik`);
   } catch {
-    notify.error("Gagal update status");
+    notify.error("Gagal mengaktifkan lomba");
   } finally {
     busy.value = null;
   }
 }
 
-// Selesaikan perlombaan via the dedicated /selesai endpoint, which gates on
-// juara readiness (Juara 1+2 must exist in every eligible kategori). This is
-// the canonical "finalize" flow — the toggleStatus() path above is a quick
-// status flip that skips readiness checks. After a successful finalize, we
-// re-fetch so juaraSummary + counts stay in sync.
 async function selesaikanLomba(l: any) {
   const ready = juaraSummary.value[l.id]?.allReady;
   const ok = await notify.confirm({
     title: "Selesaikan Perlombaan",
     message: ready
-      ? `Yakin selesaikan "${l.nama}"?\n\nJuara 1+2+3 diumumkan ke publik. Tidak bisa di-undo.`
-      : `Yakin selesaikan "${l.nama}" sekarang?\n\n⚠️ Juara 1/2 belum lengkap di beberapa kategori. Status akan di-pin ke "Selesai" namun publik mungkin melihat kategori tanpa Juara 1/2.`,
+      ? `Yakin selesaikan "${l.nama}"?\n\nJuara 1, 2, dan 3 akan dikunci dan diumumkan ke publik. Jika perlu revisi, lomba tetap dapat dibuka kembali nanti.`
+      : `Juara 1/2 belum lengkap di beberapa kategori untuk "${l.nama}". Tetap coba selesaikan?`,
     confirmText: "Selesaikan",
-    variant: "danger",
+    variant: ready ? "default" : "danger",
   });
   if (!ok) return;
   busy.value = l.id;
@@ -147,24 +166,17 @@ async function selesaikanLomba(l: any) {
     await $fetch(`/api/admin/lomba/${l.id}/selesai`, { method: "POST", credentials: "include" });
     notify.success(`Perlombaan "${l.nama}" diselesaikan`);
     await refresh();
-    items.value = data.value?.lomba ?? [];
   } catch (e: any) {
-    notify.error(e?.data?.statusMessage || "Gagal selesaikan perlombaan");
+    notify.error(e?.data?.statusMessage || "Gagal menyelesaikan perlombaan");
   } finally {
     busy.value = null;
   }
 }
 
-// Buka kembali lomba yang sudah selesai. Status flip selesai → aktif via
-// PATCH (the same path toggleStatus() uses, but inverted). Use case: admin
-// realizes they picked the wrong juara after finalizing — they reopen, fix
-// the winners on /admin/lomba/[id]/juara, then re-selesaikan. Juara page
-// auto-unlocks when status flips back to "aktif" (it checks isLocked via the
-// lomba.status field, see juara.vue).
 async function bukaKembaliLomba(l: any) {
   const ok = await notify.confirm({
     title: "Buka Kembali Lomba",
-    message: `Buka kembali "${l.nama}"?\n\nStatus kembali ke "Aktif". Juara yang sudah diumumkan ke publik akan tersembunyi lagi sampai Anda selesaikan ulang lomba ini.`,
+    message: `Buka kembali "${l.nama}"?\n\nStatus kembali ke "Aktif" agar juara atau fase dapat diedit ulang.`,
     confirmText: "Buka Kembali",
     variant: "default",
   });
@@ -172,18 +184,15 @@ async function bukaKembaliLomba(l: any) {
   busy.value = l.id;
   try {
     await $fetch(`/api/admin/lomba/${l.id}`, { method: "PATCH", body: { status: "aktif" }, credentials: "include" });
-    items.value = items.value.map((x: any) => x.id === l.id ? { ...x, status: "aktif" } : x);
+    items.value = items.value.map((x: any) => (x.id === l.id ? { ...x, status: "aktif" } : x));
     notify.success(`"${l.nama}" dibuka kembali — juara bisa diedit ulang`);
   } catch {
-    notify.error("Gagal buka kembali lomba");
+    notify.error("Gagal membuka kembali lomba");
   } finally {
     busy.value = null;
   }
 }
 
-// Dedupe jadwal across a group of kategori IDs (e.g. k_anak_l + k_anak_p
-// collapsed under "Anak" both share the same tanggal — render only once).
-// If L and P have different tanggal, both are shown (sorted ascending).
 function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
   const seen = new Set<number>();
   const out: { kategoriId: string; tanggal: number; jam: string | null }[] = [];
@@ -199,173 +208,265 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
 </script>
 
 <template>
-  <AdminShell
-    title="Manajemen Lomba"
-    breadcrumb="Manajemen Lomba"
-    active-nav="/admin/lomba"
-  >
+  <AdminShell title="Manajemen Lomba" active-nav="/admin/lomba">
     <template #actions>
-      <NuxtLink to="/admin/input-manual" class="btn btn-sm" style="background: #F59E0B; color: white; width: auto">
-        <i class="fas fa-user-plus" /> Input Manual
-      </NuxtLink>
+      <button type="button" class="btn btn-primary btn-sm" @click="openCreate">
+        <i class="fas fa-plus" aria-hidden="true" />
+        <span class="hidden sm:inline">Tambah Lomba</span>
+      </button>
     </template>
 
-    <p class="text-[13px] text-[#6B7280] mb-4 text-center">Kelola lomba: tambah, edit, hapus, atau ubah status (aktif/selesai).</p>
+    <StateError
+      v-if="error"
+      title="Gagal Memuat Daftar Lomba"
+      message="Tidak dapat memuat data perlombaan. Silakan coba lagi."
+      :retrying="pending"
+      @retry="() => refresh()"
+    />
 
-    <!-- Toolbar -->
-    <div class="flex flex-col sm:flex-row gap-3 mb-3">
-      <div class="flex-1 relative">
-        <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] text-sm" />
-        <input v-model="search" type="text" placeholder="Cari nama lomba..." class="w-full pl-10 pr-10 py-2.5 border border-[#E5E7EB] rounded-lg text-sm bg-white" />
-        <button v-if="search" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-[#9CA3AF]" @click="search = ''">
-          <i class="fas fa-xmark text-[12px]" />
+    <template v-else>
+      <p class="text-xs sm:text-sm text-[#4B5563] mb-4">
+        Tambah, ubah jadwal/PJ, atur juara, atau selesaikan perlombaan.
+      </p>
+
+      <!-- Search + Sort row (Sort stays visible on mobile, never buried in horizontal scroll) -->
+      <div class="flex flex-col sm:flex-row gap-2.5 mb-3">
+        <div class="flex-1 relative">
+          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] text-sm" aria-hidden="true" />
+          <input
+            v-model="search"
+            type="search"
+            aria-label="Cari nama atau deskripsi lomba"
+            placeholder="Cari nama atau deskripsi lomba..."
+            class="input !pl-10 !pr-10"
+          />
+          <button
+            v-if="search"
+            type="button"
+            aria-label="Bersihkan pencarian"
+            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] flex items-center justify-center"
+            @click="search = ''"
+          >
+            <i class="fas fa-xmark text-xs" aria-hidden="true" />
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="lomba-sort" class="text-xs font-bold text-[#4B5563] whitespace-nowrap">Urutkan:</label>
+          <select
+            id="lomba-sort"
+            v-model="sortBy"
+            class="input !w-auto !py-2.5 text-xs font-bold"
+          >
+            <option value="urutan">Urutan Tampil</option>
+            <option value="nama">Nama (A–Z)</option>
+            <option value="peserta">Peserta Terbanyak</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Status Filter Pills -->
+      <div class="flex items-center gap-1.5 flex-wrap mb-4" role="group" aria-label="Filter status lomba">
+        <button
+          v-for="s in (['all', 'aktif', 'selesai', 'draft'] as const)"
+          :key="s"
+          type="button"
+          :aria-pressed="statusFilter === s"
+          :class="['filter-pill', statusFilter === s ? 'filter-pill-active' : '']"
+          @click="statusFilter = s"
+        >
+          <span>{{ STATUS_LABEL[s] }}</span>
+          <span class="filter-pill-count">{{ statusCounts[s] ?? 0 }}</span>
+        </button>
+        <button
+          v-if="hasFilter"
+          type="button"
+          class="text-xs font-bold text-primary hover:underline px-2 py-1 ml-1"
+          @click="resetFilters"
+        >
+          Reset filter
         </button>
       </div>
-      <button class="btn btn-primary whitespace-nowrap" style="width: auto" @click="openCreate">
-        <i class="fas fa-plus" /> Tambah Lomba
-      </button>
-    </div>
 
-    <!-- Filter chips + sort -->
-    <div class="flex items-center gap-2 mb-3 -mx-4 px-4 overflow-x-auto pb-1">
-      <button
-        v-for="s in (Object.keys(STATUS_LABEL) as any[])"
-        :key="s"
-        type="button"
-        class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold border-2 transition-colors"
-        :class="statusFilter === s ? 'bg-primary border-primary text-white' : 'bg-white border-[#E5E7EB] text-[#6B7280] hover:border-primary hover:text-primary'"
-        @click="statusFilter = s"
-      >
-        {{ STATUS_LABEL[s] }}
-        <span :class="['text-[10px] font-semibold px-1.5 py-0.5 rounded-full', statusFilter === s ? 'bg-white/25' : 'bg-[#F3F4F6]']">
-          {{ statusCounts[s] ?? 0 }}
-        </span>
-      </button>
-      <select v-model="sortBy" class="ml-auto shrink-0 px-3 py-1.5 border-2 border-[#E5E7EB] rounded-full text-[12px] font-semibold bg-white">
-        <option value="urutan">Posisi</option>
-        <option value="nama">Nama (A-Z)</option>
-        <option value="peserta">Peserta Terbanyak</option>
-      </select>
-    </div>
+      <div v-if="visibleItems.length === 0" class="card p-10 text-center text-[#4B5563]">
+        <i :class="['fas', items.length === 0 ? 'fa-trophy' : 'fa-search', 'text-4xl text-[#CBD5E1] mb-3 block']" aria-hidden="true" />
+        <strong class="block text-[#111827] text-base mb-1">
+          {{ items.length === 0 ? "Belum ada lomba" : "Tidak ada lomba yang cocok" }}
+        </strong>
+        <p class="text-xs mb-4">
+          {{ items.length === 0 ? 'Klik "Tambah Lomba" untuk membuat perlombaan pertama.' : "Coba kata kunci lain atau ubah filter status." }}
+        </p>
+        <button v-if="items.length === 0" type="button" class="btn btn-primary btn-sm" @click="openCreate">
+          <i class="fas fa-plus" aria-hidden="true" /> Tambah Lomba
+        </button>
+        <button v-else type="button" class="btn btn-secondary btn-sm" @click="resetFilters">
+          <i class="fas fa-rotate-left" aria-hidden="true" /> Reset Filter
+        </button>
+      </div>
 
-    <div v-if="visibleItems.length === 0" class="card p-10 text-center text-[#6B7280]">
-      <i :class="['fas', items.length === 0 ? 'fa-trophy' : 'fa-search', 'text-5xl text-[#D1D5DB] mb-3 block']" />
-      <strong class="block text-[#1F2937] text-base mb-1">
-        {{ items.length === 0 ? "Belum ada lomba" : "Tidak ada lomba yang cocok" }}
-      </strong>
-      <p class="text-[13px]">
-        {{ items.length === 0 ? 'Klik "Tambah Lomba" untuk mulai.' : "Coba kata kunci lain atau ubah filter." }}
-      </p>
-    </div>
-
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-      <article
-        v-for="l in visibleItems"
-        :key="l.id"
-        class="bg-white border border-[#E5E7EB] rounded-xl p-4 hover:border-primary hover:shadow-md transition-all flex flex-col gap-3"
-      >
-        <!-- Header -->
-        <div class="flex items-start gap-3">
-          <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-accent text-white flex items-center justify-center text-2xl flex-shrink-0 shadow-sm">
-            {{ l.emoji }}
-          </div>
-          <div class="flex-1 min-w-0">
-            <h3 class="font-bold text-[15px] text-[#1F2937] leading-tight mb-1.5 break-words">{{ l.nama }}</h3>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button class="status-badge" :class="STATUS_BADGE[l.status]" :disabled="busy === l.id" @click="toggleStatus(l)">
-                <i class="fas fa-circle" style="font-size: 6px" /> {{ l.status }}
-              </button>
-              <span v-if="l.faseEnabled" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide bg-gradient-to-r from-[#DBEAFE] via-[#FEF3C7] to-[#F3E8FF] text-[#581C87] border border-[#9333EA]/30" title="3 fase">
-                <i class="fas fa-sitemap" /> 3 Fase
-              </span>
-              <span v-else class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide bg-gradient-to-r from-[#FCE0E0] to-[#FECACA] text-[#9D1010] border border-[#E11D1D]/30" title="2 fase">
-                <i class="fas fa-stream" /> 2 Fase
-              </span>
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <article
+          v-for="l in visibleItems"
+          :key="l.id"
+          class="bg-white border border-[#E6E9EF] rounded-2xl p-4 shadow-sm hover:border-primary/60 hover:shadow-md transition-all flex flex-col gap-3"
+        >
+          <!-- Header -->
+          <div class="flex items-start gap-3">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-[#FFF1F1] to-[#FCD9D9] border border-[#F9C6C6] flex items-center justify-center text-2xl flex-shrink-0" aria-hidden="true">
+              {{ l.emoji }}
+            </div>
+            <div class="flex-1 min-w-0">
+              <h2 class="font-extrabold text-[15px] text-[#111827] leading-snug mb-1.5 break-words">{{ l.nama }}</h2>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <!-- Read-only status pill (explicit actions live in footer) -->
+                <span class="status-badge" :class="STATUS_BADGE[l.status]">
+                  <i class="fas fa-circle text-[6px]" aria-hidden="true" />
+                  <span>{{ STATUS_LABEL[l.status] || l.status }}</span>
+                </span>
+                <span
+                  v-if="l.pendaftaranDibuka === false"
+                  class="status-badge status-rejected"
+                  title="Pendaftaran online ditutup"
+                >
+                  <i class="fas fa-lock text-[9px]" aria-hidden="true" /> Tutup
+                </span>
+                <span
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                  :class="l.faseEnabled ? 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE]' : 'bg-[#F9FAFB] text-[#4B5563] border-[#E5E7EB]'"
+                >
+                  <i :class="['fas', l.faseEnabled ? 'fa-sitemap' : 'fa-stream', 'text-[9px]']" aria-hidden="true" />
+                  <span>{{ l.faseEnabled ? "3 Fase" : "2 Fase" }}</span>
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <p v-if="l.deskripsi" class="text-[12px] text-[#6B7280] leading-relaxed line-clamp-2">{{ l.deskripsi }}</p>
+          <p v-if="l.deskripsi" class="text-xs text-[#4B5563] leading-relaxed line-clamp-2">{{ l.deskripsi }}</p>
 
-        <!-- Tags -->
-        <div v-if="(l.kategoriEligible || []).length > 0" class="flex flex-col gap-1.5">
-          <div
-            v-for="g in groupKategoriByPublicName(
-              (l.kategoriEligible || []).filter((kid: string) => katMap.has(kid)),
-              katMap
-            )"
-            :key="g.publicName"
-            class="flex items-center gap-2 flex-wrap"
-          >
-            <KatTag
-              :nama="g.publicName"
-              :color-bg="katMap.get(g.kategoriIds[0])?.colorBg"
-              :color-text="katMap.get(g.kategoriIds[0])?.colorText"
-              :color-border="katMap.get(g.kategoriIds[0])?.colorBorder"
-            />
-            <template v-for="j in uniqueJadwalsForGroup(l, g.kategoriIds)" :key="`${g.publicName}-${j.tanggal}`">
-              <span class="text-[10px] text-[#6B7280] flex items-center gap-1">
-                <i class="far fa-calendar text-primary" />
-                <span class="font-semibold text-[#374151]">{{ formatTanggalLomba(j.tanggal, "short") }}</span>
-                <span v-if="j.jam" class="text-[#9CA3AF]">· {{ j.jam }}</span>
-              </span>
-            </template>
+          <!-- Categories + Jadwal -->
+          <div v-if="(l.kategoriEligible || []).length > 0" class="flex flex-col gap-1.5">
+            <div
+              v-for="g in groupKategoriByPublicName(
+                (l.kategoriEligible || []).filter((kid: string) => katMap.has(kid)),
+                katMap
+              )"
+              :key="g.publicName"
+              class="flex items-center gap-2 flex-wrap"
+            >
+              <KatTag
+                size="sm"
+                :nama="g.publicName"
+                :color-bg="katMap.get(g.kategoriIds[0])?.colorBg"
+                :color-text="katMap.get(g.kategoriIds[0])?.colorText"
+                :color-border="katMap.get(g.kategoriIds[0])?.colorBorder"
+              />
+              <template v-for="j in uniqueJadwalsForGroup(l, g.kategoriIds)" :key="`${g.publicName}-${j.tanggal}`">
+                <span class="text-[11px] text-[#4B5563] flex items-center gap-1">
+                  <i class="far fa-calendar text-primary text-[10px]" aria-hidden="true" />
+                  <span class="font-semibold text-[#374151]">{{ formatTanggalLomba(j.tanggal, "short") }}</span>
+                  <span v-if="j.jam" class="text-[#6B7280]">· {{ j.jam }}</span>
+                </span>
+              </template>
+            </div>
           </div>
-        </div>
 
-        <!-- Stats -->
-        <div class="flex items-center gap-4 py-2.5 border-t border-b border-[#F3F4F6] text-[12px] text-[#374151]">
-          <div class="flex items-center gap-1.5">
-            <i class="fas fa-users text-[#6B7280]" />
-            <span><strong class="text-[#1F2937]">{{ counts[l.id] || 0 }}</strong> pendaftar</span>
+          <!-- Stats + Actions pushed to card bottom for horizontal alignment -->
+          <div class="mt-auto pt-2.5 border-t border-[#F3F4F6] space-y-3">
+            <div class="flex items-center gap-4 text-xs text-[#374151]">
+              <div class="flex items-center gap-1.5">
+                <i class="fas fa-users text-[#6B7280]" aria-hidden="true" />
+                <span class="tabular-nums"><strong class="text-[#111827]">{{ counts[l.id] || 0 }}</strong> pendaftar</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <i class="fas fa-trophy text-[#6B7280]" aria-hidden="true" />
+                <span class="tabular-nums"><strong class="text-[#111827]">{{ juaraSummary[l.id]?.totalJuara || 0 }}</strong> juara</span>
+              </div>
+            </div>
+
+            <div class="row-actions flex-wrap items-center">
+              <NuxtLink
+                :to="`/admin/peserta/${l.id}`"
+                class="icon-action info"
+                title="Lihat peserta"
+                :aria-label="`Lihat peserta ${l.nama}`"
+              >
+                <i class="fas fa-users text-xs" aria-hidden="true" />
+              </NuxtLink>
+              <NuxtLink
+                :to="`/admin/lomba/${l.id}/juara`"
+                class="icon-action success"
+                title="Kelola fase & juara"
+                :aria-label="`Kelola juara ${l.nama}`"
+              >
+                <i class="fas fa-trophy text-xs" aria-hidden="true" />
+              </NuxtLink>
+              <button
+                v-if="l.status === 'draft'"
+                type="button"
+                class="icon-action success"
+                title="Aktifkan & tampilkan ke publik"
+                :aria-label="`Aktifkan lomba ${l.nama}`"
+                :disabled="busy === l.id"
+                @click="aktifkanDraft(l)"
+              >
+                <i class="fas text-xs" :class="busy === l.id ? 'fa-spinner fa-spin' : 'fa-play'" aria-hidden="true" />
+              </button>
+              <button
+                v-else-if="l.status === 'aktif'"
+                type="button"
+                class="icon-action"
+                :class="juaraSummary[l.id]?.allReady ? 'success' : 'warn'"
+                :title="juaraSummary[l.id]?.allReady ? 'Selesaikan perlombaan (juara siap)' : 'Selesaikan perlombaan (juara belum lengkap)'"
+                :aria-label="`Selesaikan perlombaan ${l.nama}`"
+                :disabled="busy === l.id"
+                @click="selesaikanLomba(l)"
+              >
+                <i class="fas text-xs" :class="busy === l.id ? 'fa-spinner fa-spin' : 'fa-flag-checkered'" aria-hidden="true" />
+              </button>
+              <button
+                v-else-if="l.status === 'selesai'"
+                type="button"
+                class="icon-action info"
+                title="Buka kembali lomba (juara bisa diedit ulang)"
+                :aria-label="`Buka kembali lomba ${l.nama}`"
+                :disabled="busy === l.id"
+                @click="bukaKembaliLomba(l)"
+              >
+                <i class="fas text-xs" :class="busy === l.id ? 'fa-spinner fa-spin' : 'fa-lock-open'" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="icon-action"
+                title="Edit lomba"
+                :aria-label="`Edit lomba ${l.nama}`"
+                :disabled="busy === l.id"
+                @click="openEdit(l)"
+              >
+                <i class="fas fa-pen text-xs" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="icon-action danger ml-auto"
+                title="Hapus lomba"
+                :aria-label="`Hapus lomba ${l.nama}`"
+                :disabled="busy === l.id"
+                @click="deleteLomba(l)"
+              >
+                <i class="fas text-xs" :class="busy === l.id ? 'fa-spinner fa-spin' : 'fa-trash'" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <i class="fas fa-trophy text-[#6B7280]" />
-            <span><strong class="text-[#1F2937]">{{ juaraSummary[l.id]?.totalJuara || 0 }}</strong> juara</span>
-          </div>
-        </div>
+        </article>
+      </div>
+    </template>
 
-        <!-- Actions -->
-        <div class="row-actions flex-wrap">
-          <NuxtLink :to="`/admin/peserta/${l.id}`" class="icon-action info" title="Lihat peserta">
-            <i class="fas fa-users" />
-          </NuxtLink>
-          <NuxtLink :to="`/admin/lomba/${l.id}/juara`" class="icon-action success" title="Pilih juara">
-            <i class="fas fa-trophy" />
-          </NuxtLink>
-          <button
-            v-if="l.status === 'aktif'"
-            type="button"
-            class="icon-action"
-            :class="juaraSummary[l.id]?.allReady ? 'success' : 'warn'"
-            :title="juaraSummary[l.id]?.allReady ? 'Selesaikan perlombaan (juara siap)' : 'Selesaikan perlombaan (juara belum lengkap)'"
-            :disabled="busy === l.id"
-            @click="selesaikanLomba(l)"
-          >
-            <i class="fas fa-flag-checkered" />
-          </button>
-          <button
-            v-else-if="l.status === 'selesai'"
-            type="button"
-            class="icon-action info"
-            title="Buka kembali lomba (juara bisa diedit ulang)"
-            :disabled="busy === l.id"
-            @click="bukaKembaliLomba(l)"
-          >
-            <i class="fas fa-lock-open" />
-          </button>
-          <button class="icon-action" title="Edit" @click="openEdit(l)">
-            <i class="fas fa-pen" />
-          </button>
-          <button class="icon-action danger ml-auto" title="Hapus" :disabled="busy === l.id" @click="deleteLomba(l)">
-            <i class="fas fa-trash" />
-          </button>
-        </div>
-      </article>
-    </div>
-
-    <!-- Lomba Modal -->
-    <LombaModal v-if="creating || editing" :editing="editing" :kats="kats" :next-urutan="(items.length || 0) + 1" :saving="savingModal" @close="closeModal" @save="saveLomba" />
+    <LombaModal
+      v-if="creating || editing"
+      :editing="editing"
+      :kats="kats"
+      :next-urutan="(items.length || 0) + 1"
+      :saving="savingModal"
+      @close="closeModal"
+      @save="saveLomba"
+    />
   </AdminShell>
 </template>
-

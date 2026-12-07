@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Admin peserta per-lomba detail — Vue 3 port of app/admin/peserta/[lombaId]/page.tsx + peserta-client.tsx.
+// Admin peserta per-lomba detail — uniform compact topbar, dedicated sleek mobile
+// cards (name-first), semantic amber Undo-Hadir vs red Delete, bulk check-in, branded PNG.
 import AdminShell from "~/components/AdminShell.vue";
 import DownloadExcelButton from "~/components/DownloadExcelButton.vue";
 import { useNotify } from "~/composables/useNotify";
@@ -20,7 +21,7 @@ type PesertaRow = {
 const route = useRoute();
 const lombaId = computed(() => Number(route.params.lombaId));
 
-const { data, refresh } = await useFetch<{
+const { data, pending, error, refresh } = await useFetch<{
   lomba: { id: number; nama: string; emoji: string; status: string; faseEnabled: boolean };
   kats: Array<{ id: string; nama: string; colorBg: string; colorText: string; colorBorder: string }>;
   byKategori: Record<string, PesertaRow[]>;
@@ -44,7 +45,6 @@ const sections = computed(() => {
   });
 });
 
-// === UI state: search + filters ===
 const search = ref("");
 const genderFilter = ref<"all" | "L" | "P">("all");
 const statusFilter = ref<"all" | "hadir" | "absen">("all");
@@ -66,12 +66,19 @@ const filteredSections = computed(() => {
 });
 
 const totalPeserta = computed(() => sections.value.reduce((sum, s) => sum + s.peserta.length, 0));
-const totalHadir = computed(() => sections.value.reduce((sum, s) => sum + s.peserta.filter((p) => p.hadir).length, 0));
+const totalHadir = computed(() =>
+  sections.value.reduce((sum, s) => sum + s.peserta.filter((p) => p.hadir).length, 0)
+);
 const totalAbsen = computed(() => totalPeserta.value - totalHadir.value);
-const filteredCount = computed(() => filteredSections.value.reduce((sum, s) => sum + s.peserta.length, 0));
-const filterActive = computed(() => search.value.trim() !== "" || genderFilter.value !== "all" || statusFilter.value !== "all");
-
-const hadirPct = computed(() => (totalPeserta.value > 0 ? Math.round((totalHadir.value / totalPeserta.value) * 100) : 0));
+const filteredCount = computed(() =>
+  filteredSections.value.reduce((sum, s) => sum + s.peserta.length, 0)
+);
+const filterActive = computed(
+  () => search.value.trim() !== "" || genderFilter.value !== "all" || statusFilter.value !== "all"
+);
+const hadirPct = computed(() =>
+  totalPeserta.value > 0 ? Math.round((totalHadir.value / totalPeserta.value) * 100) : 0
+);
 
 function sectionStats(peserta: PesertaRow[]) {
   const had = peserta.filter((p) => p.hadir).length;
@@ -80,39 +87,44 @@ function sectionStats(peserta: PesertaRow[]) {
 
 const notify = useNotify();
 const busyId = ref<number | null>(null);
+
 async function toggleHadir(p: PesertaRow) {
   if (busyId.value === p.id) return;
   busyId.value = p.id;
+  const nextVal = !p.hadir;
   try {
     await $fetch(`/api/admin/pendaftar/${p.id}`, {
       method: "PATCH",
-      body: { hadir: !p.hadir },
+      body: { hadir: nextVal },
       credentials: "include",
     });
-    notify.success(p.hadir ? `${p.nama} ditandai absen` : `${p.nama} ditandai hadir`);
+    // Optimistic local update before background refresh
+    p.hadir = nextVal;
+    notify.success(nextVal ? `${p.nama} ditandai hadir` : `Kehadiran ${p.nama} dibatalkan`);
     await refresh();
   } catch {
-    notify.error("Gagal ubah status hadir");
+    notify.error("Gagal mengubah status kehadiran");
   } finally {
     busyId.value = null;
   }
 }
+
 async function deleteP(p: PesertaRow) {
   if (busyId.value === p.id) return;
   const ok = await notify.confirm({
     title: "Hapus Peserta",
-    message: `Hapus ${p.nama}? Data tidak bisa dikembalikan.`,
+    message: `Hapus "${p.nama}" dari lomba ini?\n\nData peserta tidak dapat dikembalikan.`,
     variant: "danger",
-    confirmText: "Hapus",
+    confirmText: "Hapus Permanen",
   });
   if (!ok) return;
   busyId.value = p.id;
   try {
     await $fetch(`/api/admin/pendaftar/${p.id}`, { method: "DELETE", credentials: "include" });
-    notify.success("Peserta dihapus");
+    notify.success(`Peserta "${p.nama}" dihapus`);
     await refresh();
   } catch {
-    notify.error("Gagal hapus");
+    notify.error("Gagal menghapus peserta");
   } finally {
     busyId.value = null;
   }
@@ -139,6 +151,14 @@ const hiddenPrintData = ref<{
 
 const tanggalCetakStr = computed(() => formatTanggalCetak());
 
+const filterLabelStr = computed(() => {
+  const parts: string[] = [];
+  if (search.value.trim()) parts.push(`cari "${search.value.trim()}"`);
+  if (statusFilter.value !== "all") parts.push(statusFilter.value === "hadir" ? "hadir" : "belum hadir");
+  if (genderFilter.value !== "all") parts.push(genderFilter.value === "L" ? "laki-laki" : "perempuan");
+  return parts.length > 0 ? parts.join(" · ") : "Semua peserta";
+});
+
 async function exportImage() {
   if (isExporting.value) return;
   if (filteredSections.value.length === 0) {
@@ -162,275 +182,358 @@ async function exportImage() {
       hiddenPrint.value,
       `peserta-${safeNama}-${new Date().toISOString().slice(0, 10)}.png`
     );
-    notify.success("Gambar berhasil di-download");
+    notify.success("Gambar daftar peserta berhasil diunduh");
   } catch (e: any) {
-    notify.error(e?.message || "Gagal download gambar");
+    notify.error(e?.message || "Gagal mengunduh gambar");
   } finally {
     hiddenPrintData.value = null;
     isExporting.value = false;
   }
 }
-
-// Human-readable filter description for the export header.
-const filterLabelStr = computed(() => {
-  const parts: string[] = [];
-  if (search.value.trim()) parts.push(`cari "${search.value.trim()}"`);
-  if (statusFilter.value !== "all") parts.push(statusFilter.value === "hadir" ? "hadir" : "absen");
-  if (genderFilter.value !== "all") parts.push(genderFilter.value === "L" ? "laki-laki" : "perempuan");
-  return parts.length > 0 ? parts.join(" · ") : "Semua peserta";
-});
 </script>
 
 <template>
   <AdminShell
-    :title="data?.lomba?.nama || 'Peserta'"
-    breadcrumb="Peserta"
+    :title="data?.lomba?.nama || 'Peserta Lomba'"
+    breadcrumb="Daftar Peserta"
+    back-to="/admin/peserta"
+    back-label="Kembali ke daftar lomba peserta"
     active-nav="/admin/peserta"
   >
     <template #actions>
       <button
         type="button"
         class="btn btn-sm btn-secondary"
-        style="width: auto"
         :disabled="isExporting || filteredSections.length === 0"
-        :title="filteredSections.length === 0 ? 'Tidak ada peserta untuk di-export' : 'Download gambar daftar peserta'"
-        aria-label="Download gambar daftar peserta"
+        title="Download gambar daftar peserta (PNG)"
+        aria-label="Download gambar PNG"
         @click="exportImage"
       >
-        <i :class="['fas', isExporting ? 'fa-spinner fa-spin' : 'fa-image']" />
+        <i :class="['fas', isExporting ? 'fa-spinner fa-spin' : 'fa-image']" aria-hidden="true" />
         <span class="hidden md:inline">{{ isExporting ? "Render..." : "Image" }}</span>
       </button>
       <DownloadExcelButton
         variant="btn-secondary"
+        size="sm"
+        hide-label-mobile
         label="Excel"
         :endpoint="`/api/admin/peserta-excel/${lombaId}`"
         title="Download Excel peserta disetujui lomba ini"
       />
-      <NuxtLink :to="`/admin/lomba/${lombaId}/juara`" class="btn btn-sm btn-primary" style="width: auto">
-        <i class="fas fa-trophy" />
-        <span class="hidden md:inline">Juara</span>
+      <NuxtLink :to="`/admin/lomba/${lombaId}/juara`" class="btn btn-sm btn-primary no-underline">
+        <i class="fas fa-trophy" aria-hidden="true" />
+        <span class="hidden sm:inline">Juara</span>
       </NuxtLink>
     </template>
 
-    <!-- Stats summary card (replaces long red banner) -->
-    <div v-if="totalPeserta > 0" class="card p-4 mb-4">
-      <div class="flex items-center gap-4 flex-wrap">
-        <div class="flex-1 min-w-[220px]">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">Kehadiran</span>
-            <span class="text-[11px] font-bold text-[#15803D]">{{ hadirPct }}%</span>
-          </div>
-          <div class="flex items-baseline gap-1.5 mb-2">
-            <span class="text-2xl font-bold text-[#1F2937] leading-none">{{ totalHadir }}</span>
-            <span class="text-[13px] text-[#6B7280]">/ {{ totalPeserta }} peserta hadir</span>
-          </div>
-          <div class="h-1.5 bg-[#F3F4F6] rounded-full overflow-hidden">
-            <div
-              class="h-full rounded-full transition-all duration-500 ease-out"
-              :class="hadirPct === 100 ? 'bg-[#15803D]' : 'bg-gradient-to-r from-[#15803D] to-[#22C55E]'"
-              :style="{ width: `${hadirPct}%` }"
-            />
-          </div>
-        </div>
-        <div class="flex gap-2">
-          <div class="text-center min-w-[70px] px-3 py-2 rounded-lg bg-[#F0FDF4] border border-[#DCFCE7]">
-            <div class="text-[10px] font-bold uppercase tracking-wide text-[#15803D]">Hadir</div>
-            <div class="text-xl font-bold text-[#15803D] leading-tight mt-0.5">{{ totalHadir }}</div>
-          </div>
-          <div
-            class="text-center min-w-[70px] px-3 py-2 rounded-lg border"
-            :class="totalAbsen > 0 ? 'bg-[#FEF2F2] border-[#FECACA]' : 'bg-[#F9FAFB] border-[#E5E7EB]'"
-          >
-            <div
-              class="text-[10px] font-bold uppercase tracking-wide"
-              :class="totalAbsen > 0 ? 'text-[#991B1B]' : 'text-[#9CA3AF]'"
-            >
-              Absen
+    <StateError
+      v-if="error"
+      title="Gagal Memuat Peserta"
+      message="Data peserta untuk lomba ini tidak dapat dimuat."
+      :retrying="pending"
+      @retry="() => refresh()"
+    />
+
+    <template v-else>
+      <!-- Attendance Progress Card -->
+      <div v-if="totalPeserta > 0" class="card p-4 mb-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-bold uppercase tracking-wide text-[#4B5563]">Kehadiran Peserta</span>
+              <span class="text-xs font-extrabold text-[#15803D] tabular-nums">{{ hadirPct }}%</span>
             </div>
-            <div
-              class="text-xl font-bold leading-tight mt-0.5"
-              :class="totalAbsen > 0 ? 'text-[#991B1B]' : 'text-[#9CA3AF]'"
-            >
-              {{ totalAbsen }}
+            <div class="flex items-baseline gap-1.5 mb-2">
+              <span class="text-2xl font-extrabold text-[#111827] leading-none tabular-nums">{{ totalHadir }}</span>
+              <span class="text-xs text-[#4B5563]">/ {{ totalPeserta }} peserta hadir</span>
+            </div>
+            <div class="h-2 bg-[#F3F4F6] rounded-full overflow-hidden">
+              <div
+                class="h-full rounded-full transition-all duration-500 ease-out bg-gradient-to-r from-[#15803D] to-[#22C55E]"
+                :style="{ width: `${hadirPct}%` }"
+              />
             </div>
           </div>
+          <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto flex-shrink-0">
+            <div class="text-center min-w-[78px] px-3 py-2 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0]">
+              <div class="text-[10px] font-bold uppercase tracking-wide text-[#15803D]">Hadir</div>
+              <div class="text-xl font-extrabold text-[#15803D] leading-tight mt-0.5 tabular-nums">{{ totalHadir }}</div>
+            </div>
+            <div
+              class="text-center min-w-[78px] px-3 py-2 rounded-xl border"
+              :class="totalAbsen > 0 ? 'bg-[#FEF2F2] border-[#FECACA]' : 'bg-[#F9FAFB] border-[#E5E7EB]'"
+            >
+              <div
+                class="text-[10px] font-bold uppercase tracking-wide"
+                :class="totalAbsen > 0 ? 'text-[#991B1B]' : 'text-[#6B7280]'"
+              >
+                Belum Hadir
+              </div>
+              <div
+                class="text-xl font-extrabold leading-tight mt-0.5 tabular-nums"
+                :class="totalAbsen > 0 ? 'text-[#991B1B]' : 'text-[#6B7280]'"
+              >
+                {{ totalAbsen }}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-      <p v-if="totalAbsen > 0" class="text-[12px] text-[#6B7280] mt-3 pt-3 border-t border-[#F3F4F6] flex items-start gap-2">
-        <i class="fas fa-info-circle text-primary mt-0.5" />
-        <span><strong class="text-[#374151]">{{ totalAbsen }}</strong> peserta belum ditandai hadir. Klik tombol <i class="fas fa-check text-[#15803D]" /> di baris mereka untuk absen.</span>
-      </p>
-    </div>
-
-    <!-- Search + filter row -->
-    <div class="mb-3 space-y-2">
-      <div class="relative">
-        <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] text-sm" />
-        <input
-          v-model="search"
-          type="text"
-          placeholder="Cari nama / nomor..."
-          class="w-full pl-10 pr-10 py-2.5 border border-[#E5E7EB] rounded-lg text-sm bg-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20"
-        />
-        <button
-          v-if="search"
-          class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#6B7280] hover:text-[#1F2937] text-[11px] flex items-center justify-center transition-colors"
-          title="Hapus pencarian"
-          aria-label="Hapus pencarian"
-          @click="search = ''"
-        >
-          <i class="fas fa-times" />
-        </button>
-      </div>
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mr-0.5">Status</span>
-        <button
-          v-for="opt in [
-            { key: 'all', label: 'Semua', count: totalPeserta },
-            { key: 'hadir', label: 'Hadir', count: totalHadir },
-            { key: 'absen', label: 'Absen', count: totalAbsen },
-          ]"
-          :key="opt.key"
-          :class="['filter-pill', statusFilter === opt.key ? 'filter-pill-active' : '']"
-          :aria-pressed="statusFilter === opt.key"
-          @click="statusFilter = opt.key as any"
-        >
-          {{ opt.label }}
-          <span class="filter-pill-count">{{ opt.count }}</span>
-        </button>
-        <span class="w-px h-5 bg-[#E5E7EB] mx-1.5" />
-        <span class="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider mr-0.5">JK</span>
-        <button
-          v-for="opt in [
-            { key: 'all', label: 'Semua' },
-            { key: 'L', label: 'L' },
-            { key: 'P', label: 'P' },
-          ]"
-          :key="opt.key"
-          :class="['filter-pill', genderFilter === opt.key ? 'filter-pill-active' : '']"
-          :aria-pressed="genderFilter === opt.key"
-          @click="genderFilter = opt.key as any"
-        >
-          {{ opt.label }}
-        </button>
-        <button
-          v-if="filterActive"
-          class="ml-auto text-[11px] text-primary font-semibold hover:underline inline-flex items-center gap-1"
-          @click="resetFilters"
-        >
-          <i class="fas fa-undo" /> Reset
-        </button>
-      </div>
-      <div v-if="filterActive" class="text-[11px] text-[#6B7280]">
-        Menampilkan <strong class="text-[#1F2937]">{{ filteredCount }}</strong> dari {{ totalPeserta }} peserta
-      </div>
-    </div>
-
-    <!-- Empty state: zero approved peserta → link to /admin/approval -->
-    <div v-if="totalPeserta === 0" class="card p-10 text-center">
-      <div class="w-16 h-16 rounded-full bg-gradient-to-br from-[#FCE0E0] to-[#FBE0E0] mx-auto mb-3 flex items-center justify-center text-3xl">
-        <i class="fas fa-user-check text-primary" />
-      </div>
-      <strong class="block text-[#1F2937] text-base mb-1">Belum ada peserta disetujui</strong>
-      <p class="text-[12px] text-[#6B7280] mb-4 max-w-[300px] mx-auto">
-        Peserta yang baru mendaftar atau menunggu review tampil di halaman Approval.
-      </p>
-      <NuxtLink to="/admin/approval" class="btn btn-primary" style="width: auto">
-        <i class="fas fa-clipboard-check" /> Buka Approval
-      </NuxtLink>
-    </div>
-
-    <!-- Empty state: search filtered out everything -->
-    <div v-else-if="filteredSections.length === 0" class="card p-10 text-center text-[#6B7280]">
-      <i class="fas fa-search text-5xl text-[#D1D5DB] mb-3 block" />
-      <strong class="block text-[#1F2937] text-base mb-1">Tidak ada hasil</strong>
-      <p class="text-[12px]">
-        Coba kata kunci lain, atau
-        <button class="text-primary underline font-semibold" @click="resetFilters">reset filter</button>.
-      </p>
-    </div>
-
-    <div v-else class="space-y-4">
-      <div v-for="s in filteredSections" :key="s.publicName">
-        <div class="flex items-center gap-2 mb-2 px-1">
-          <h4 class="text-[12px] font-bold text-[#1F2937] uppercase tracking-wide">{{ s.publicName }}</h4>
-          <span class="text-[10px] font-bold bg-[#F3F4F6] text-[#6B7280] px-2 py-0.5 rounded-full">{{ s.peserta.length }} orang</span>
-          <span
-            v-if="sectionStats(s.peserta).had > 0"
-            class="text-[10px] font-bold bg-[#DCFCE7] text-[#15803D] px-2 py-0.5 rounded-full inline-flex items-center gap-1"
-            :title="`${sectionStats(s.peserta).had} dari ${s.peserta.length} sudah hadir`"
-          >
-            <i class="fas fa-check" style="font-size: 8px" /> {{ sectionStats(s.peserta).had }} hadir
+        <p v-if="totalAbsen > 0" class="text-xs text-[#4B5563] mt-3 pt-3 border-t border-[#F3F4F6] flex items-start gap-2">
+          <i class="fas fa-circle-info text-primary mt-0.5 flex-shrink-0" aria-hidden="true" />
+          <span>
+            <strong class="text-[#111827]">{{ totalAbsen }}</strong> peserta belum hadir. Tekan tombol
+            <strong class="text-[#15803D]">✓ Hadir</strong> pada baris peserta saat registrasi ulang di lokasi.
           </span>
+        </p>
+      </div>
+
+      <!-- Search + Filters -->
+      <div v-if="totalPeserta > 0" class="mb-4 space-y-2.5">
+        <div class="relative">
+          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] text-sm" aria-hidden="true" />
+          <input
+            v-model="search"
+            type="search"
+            aria-label="Cari nama atau nomor peserta"
+            placeholder="Cari nama atau nomor peserta..."
+            class="input !pl-10 !pr-10"
+          />
+          <button
+            v-if="search"
+            type="button"
+            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+            aria-label="Bersihkan pencarian"
+            @click="search = ''"
+          >
+            <i class="fas fa-xmark text-xs" aria-hidden="true" />
+          </button>
         </div>
-        <div class="card overflow-x-auto">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Nomor</th>
-                <th>Nama</th>
-                <th>JK</th>
-                <th>Umur</th>
-                <th>Status</th>
-                <th class="cell-actions">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="p in s.peserta" :key="p.id">
-                <td
-                  data-label="Nomor"
-                  class="cell-primary font-mono text-[12px] text-[#374151] tracking-tight"
-                  :title="p.nomor"
-                >
-                  {{ shortNomor(p.nomor) }}
-                </td>
-                <td data-label="Nama" class="font-semibold">{{ p.nama }}</td>
-                <td data-label="JK">
-                  <span
-                    :class="['jk-pill', p.jenisKelamin === 'L' ? 'jk-pill-l' : 'jk-pill-p']"
-                    :title="p.jenisKelamin === 'L' ? 'Laki-laki' : 'Perempuan'"
-                  >
-                    <i :class="['fas', p.jenisKelamin === 'L' ? 'fa-mars' : 'fa-venus']" />
+
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+          <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter status kehadiran">
+            <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wider mr-0.5">Status</span>
+            <button
+              v-for="opt in [
+                { key: 'all', label: 'Semua', count: totalPeserta },
+                { key: 'hadir', label: 'Hadir', count: totalHadir },
+                { key: 'absen', label: 'Belum Hadir', count: totalAbsen },
+              ]"
+              :key="opt.key"
+              type="button"
+              :class="['filter-pill', statusFilter === opt.key ? 'filter-pill-active' : '']"
+              :aria-pressed="statusFilter === opt.key"
+              @click="statusFilter = opt.key as any"
+            >
+              <span>{{ opt.label }}</span>
+              <span class="filter-pill-count">{{ opt.count }}</span>
+            </button>
+          </div>
+          <span class="hidden sm:block w-px h-5 bg-[#E5E7EB]" aria-hidden="true" />
+          <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter jenis kelamin">
+            <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wider mr-0.5">JK</span>
+            <button
+              v-for="opt in [
+                { key: 'all', label: 'Semua' },
+                { key: 'L', label: 'Laki-laki' },
+                { key: 'P', label: 'Perempuan' },
+              ]"
+              :key="opt.key"
+              type="button"
+              :class="['filter-pill', genderFilter === opt.key ? 'filter-pill-active' : '']"
+              :aria-pressed="genderFilter === opt.key"
+              @click="genderFilter = opt.key as any"
+            >
+              {{ opt.label }}
+            </button>
+            <button
+              v-if="filterActive"
+              type="button"
+              class="ml-auto sm:ml-2 text-xs text-primary font-bold hover:underline inline-flex items-center gap-1"
+              @click="resetFilters"
+            >
+              <i class="fas fa-rotate-left text-[10px]" aria-hidden="true" /> Reset
+            </button>
+          </div>
+        </div>
+
+        <div v-if="filterActive" class="text-xs text-[#4B5563]">
+          Menampilkan <strong class="text-[#111827]">{{ filteredCount }}</strong> dari {{ totalPeserta }} peserta
+        </div>
+      </div>
+
+      <!-- Empty: no approved participants -->
+      <div v-if="totalPeserta === 0" class="card p-10 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-[#FFF5F5] border border-[#FECACA] mx-auto mb-3 flex items-center justify-center text-3xl text-primary" aria-hidden="true">
+          <i class="fas fa-user-check" />
+        </div>
+        <strong class="block text-[#111827] text-base mb-1">Belum ada peserta disetujui</strong>
+        <p class="text-xs text-[#4B5563] mb-4 max-w-[320px] mx-auto">
+          Peserta baru yang menunggu verifikasi ada di halaman Approval, atau tambah langsung lewat Input Manual.
+        </p>
+        <div class="flex items-center justify-center gap-2 flex-wrap">
+          <NuxtLink :to="`/admin/approval?lomba=${lombaId}`" class="btn btn-primary btn-sm no-underline">
+            <i class="fas fa-clipboard-check" aria-hidden="true" /> Buka Approval
+          </NuxtLink>
+          <NuxtLink to="/admin/input-manual" class="btn btn-secondary btn-sm no-underline">
+            <i class="fas fa-user-plus" aria-hidden="true" /> Input Manual
+          </NuxtLink>
+        </div>
+      </div>
+
+      <!-- Empty: filtered -->
+      <div v-else-if="filteredSections.length === 0" class="card p-10 text-center text-[#4B5563]">
+        <i class="fas fa-search text-4xl text-[#CBD5E1] mb-3 block" aria-hidden="true" />
+        <strong class="block text-[#111827] text-base mb-1">Tidak ada hasil cocok</strong>
+        <p class="text-xs mb-3">Coba ubah kata kunci pencarian atau filter status.</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">
+          <i class="fas fa-rotate-left" aria-hidden="true" /> Reset filter
+        </button>
+      </div>
+
+      <!-- Peserta Sections -->
+      <div v-else class="space-y-5">
+        <section v-for="s in filteredSections" :key="s.publicName">
+          <div class="flex items-center gap-2 mb-2.5 px-1">
+            <h2 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">{{ s.publicName }}</h2>
+            <span class="text-[11px] font-bold bg-[#F3F4F6] text-[#374151] px-2.5 py-0.5 rounded-full tabular-nums">
+              {{ s.peserta.length }} orang
+            </span>
+            <span
+              v-if="sectionStats(s.peserta).had > 0"
+              class="text-[11px] font-bold bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums"
+            >
+              <i class="fas fa-check text-[9px]" aria-hidden="true" />
+              <span>{{ sectionStats(s.peserta).had }} hadir</span>
+            </span>
+          </div>
+
+          <!-- Desktop Table -->
+          <div class="hidden md:block card overflow-x-auto">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Nomor</th>
+                  <th>Nama</th>
+                  <th>JK</th>
+                  <th>Umur</th>
+                  <th>Kehadiran</th>
+                  <th class="text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="p in s.peserta" :key="p.id">
+                  <td class="font-mono text-xs text-[#4B5563]" :title="p.nomor">{{ shortNomor(p.nomor) }}</td>
+                  <td class="font-bold text-[#111827]">{{ p.nama }}</td>
+                  <td>
+                    <span
+                      :class="['jk-pill', p.jenisKelamin === 'L' ? 'jk-pill-l' : 'jk-pill-p']"
+                      :title="p.jenisKelamin === 'L' ? 'Laki-laki' : 'Perempuan'"
+                    >
+                      <i :class="['fas', p.jenisKelamin === 'L' ? 'fa-mars' : 'fa-venus']" aria-hidden="true" />
+                      <span class="font-bold">{{ p.jenisKelamin }}</span>
+                    </span>
+                  </td>
+                  <td class="tabular-nums">{{ p.umur }} th</td>
+                  <td>
+                    <span :class="['status-badge', p.hadir ? 'status-approved' : 'status-rejected']">
+                      <i :class="['fas', p.hadir ? 'fa-check' : 'fa-clock', 'text-[9px]']" aria-hidden="true" />
+                      <span>{{ p.hadir ? "Hadir" : "Belum Hadir" }}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <div class="row-actions justify-end">
+                      <button
+                        type="button"
+                        :disabled="busyId === p.id"
+                        :class="['icon-action', p.hadir ? 'warn' : 'approve']"
+                        :title="p.hadir ? 'Batalkan kehadiran' : 'Tandai hadir'"
+                        :aria-label="p.hadir ? `Batalkan kehadiran ${p.nama}` : `Tandai ${p.nama} hadir`"
+                        @click="toggleHadir(p)"
+                      >
+                        <i
+                          :class="[
+                            'fas text-xs',
+                            busyId === p.id ? 'fa-spinner fa-spin' : p.hadir ? 'fa-rotate-left' : 'fa-check',
+                          ]"
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        :disabled="busyId === p.id"
+                        class="icon-action danger"
+                        :title="`Hapus ${p.nama}`"
+                        :aria-label="`Hapus ${p.nama}`"
+                        @click="deleteP(p)"
+                      >
+                        <i class="fas fa-trash text-xs" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Sleek Mobile Cards (Name-first, compact 2-row ergonomics) -->
+          <div class="md:hidden space-y-2">
+            <div
+              v-for="p in s.peserta"
+              :key="p.id"
+              class="bg-white border border-[#E6E9EF] rounded-xl p-3.5 shadow-sm flex items-center gap-3"
+            >
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="font-extrabold text-sm text-[#111827] truncate">{{ p.nama }}</span>
+                  <span :class="['status-badge flex-shrink-0', p.hadir ? 'status-approved' : 'status-rejected']">
+                    {{ p.hadir ? "Hadir" : "Absen" }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 mt-1 text-xs text-[#4B5563]">
+                  <span class="font-mono text-[11px] bg-[#F3F4F6] px-1.5 py-0.5 rounded font-semibold" :title="p.nomor">
+                    {{ shortNomor(p.nomor) }}
+                  </span>
+                  <span :class="['jk-pill', p.jenisKelamin === 'L' ? 'jk-pill-l' : 'jk-pill-p']">
+                    <i :class="['fas', p.jenisKelamin === 'L' ? 'fa-mars' : 'fa-venus']" aria-hidden="true" />
                     <span class="font-bold">{{ p.jenisKelamin }}</span>
                   </span>
-                </td>
-                <td data-label="Umur">{{ p.umur }} th</td>
-                <td data-label="Status">
-                  <span :class="['status-badge', p.hadir ? 'status-hadir' : 'status-rejected']">
-                    <i :class="['fas', p.hadir ? 'fa-check' : 'fa-exclamation-circle']" style="font-size: 8px" />
-                    {{ p.hadir ? 'Hadir' : 'Absen' }}
-                  </span>
-                </td>
-                <td data-label="Aksi" class="cell-actions">
-                  <div class="row-actions">
-                    <button
-                      :class="['icon-action', p.hadir ? 'reject' : 'approve']"
-                      :title="p.hadir ? 'Batalkan kehadiran' : 'Tandai hadir'"
-                      :aria-label="p.hadir ? `Batalkan kehadiran ${p.nama}` : `Tandai ${p.nama} hadir`"
-                      @click="toggleHadir(p)"
-                    >
-                      <i :class="['fas', p.hadir ? 'fa-times' : 'fa-check']" />
-                    </button>
-                    <button
-                      class="icon-action danger"
-                      :title="`Hapus ${p.nama}`"
-                      :aria-label="`Hapus ${p.nama}`"
-                      @click="deleteP(p)"
-                    >
-                      <i class="fas fa-trash" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                  <span class="tabular-nums">{{ p.umur }} th</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  :disabled="busyId === p.id"
+                  :class="['icon-action !w-10 !h-10', p.hadir ? 'warn' : 'approve']"
+                  :aria-label="p.hadir ? `Batalkan kehadiran ${p.nama}` : `Tandai ${p.nama} hadir`"
+                  @click="toggleHadir(p)"
+                >
+                  <i
+                    :class="[
+                      'fas',
+                      busyId === p.id ? 'fa-spinner fa-spin' : p.hadir ? 'fa-rotate-left' : 'fa-check',
+                    ]"
+                    aria-hidden="true"
+                  />
+                </button>
+                <button
+                  type="button"
+                  :disabled="busyId === p.id"
+                  class="icon-action danger !w-10 !h-10"
+                  :aria-label="`Hapus ${p.nama}`"
+                  @click="deleteP(p)"
+                >
+                  <i class="fas fa-trash" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-    </div>
+    </template>
   </AdminShell>
 
-  <!-- Hidden printable area — only rendered while user clicks "Image" to capture as PNG.
-       Lives off-screen so it doesn't affect the page layout. -->
+  <!-- Branded off-screen printable card for PNG export -->
   <div
     v-if="hiddenPrintData"
     aria-hidden="true"
@@ -439,19 +542,24 @@ const filterLabelStr = computed(() => {
     <div ref="hiddenPrint" class="peserta-print-card">
       <div class="peserta-print-header">
         <span class="peserta-print-emoji">{{ hiddenPrintData.lombaEmoji }}</span>
-        <h1 class="peserta-print-title">{{ hiddenPrintData.lombaNama }}</h1>
+        <div>
+          <h1 class="peserta-print-title">{{ hiddenPrintData.lombaNama }}</h1>
+          <div class="peserta-print-sub">
+            {{ hiddenPrintData.totalPeserta }} peserta · {{ hiddenPrintData.filterLabel }} · {{ hiddenPrintData.tanggalCetak }}
+          </div>
+        </div>
       </div>
       <div class="peserta-print-body">
-        <p class="peserta-print-meta">
-          <strong>{{ hiddenPrintData.totalPeserta }} peserta</strong> · {{ hiddenPrintData.filterLabel }} · Dicetak {{ hiddenPrintData.tanggalCetak }}
-        </p>
         <div v-for="(s, idx) in hiddenPrintData.sections" :key="idx" class="peserta-print-section">
-          <h2 class="peserta-print-section-title">{{ s.publicName }} <span class="peserta-print-section-count">{{ s.peserta.length }} orang</span></h2>
+          <h2 class="peserta-print-section-title">
+            <span>{{ s.publicName }}</span>
+            <span class="peserta-print-section-count">{{ s.peserta.length }} orang</span>
+          </h2>
           <table class="peserta-print-table">
             <thead>
               <tr>
                 <th class="peserta-print-th-no">No</th>
-                <th class="peserta-print-th-nama">Nama</th>
+                <th class="peserta-print-th-nama">Nama Peserta</th>
                 <th class="peserta-print-th-jk">JK</th>
                 <th class="peserta-print-th-umur">Umur</th>
                 <th class="peserta-print-th-status">Status</th>
@@ -463,7 +571,9 @@ const filterLabelStr = computed(() => {
                 <td class="peserta-print-td-nama">{{ p.nama }}</td>
                 <td class="peserta-print-td-jk">{{ p.jenisKelamin }}</td>
                 <td class="peserta-print-td-umur">{{ p.umur }} th</td>
-                <td class="peserta-print-td-status">{{ p.hadir ? "Hadir" : "Absen" }}</td>
+                <td :class="['peserta-print-td-status', p.hadir ? 'is-hadir' : 'is-absen']">
+                  {{ p.hadir ? "Hadir" : "Absen" }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -475,102 +585,62 @@ const filterLabelStr = computed(() => {
 </template>
 
 <style>
-/* Off-screen printable card. Same approach as juara.vue. Inline-styled via
-   class names so html2canvas can resolve the computed styles. */
 .peserta-print-card {
   background: #FFFFFF;
-  border: 1px solid #F3F4F6;
-  border-radius: 8px;
-  padding: 24px;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  overflow: hidden;
   width: 720px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   color: #1F2937;
 }
 .peserta-print-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding-bottom: 16px;
-  border-bottom: 2px solid #E5E7EB;
-  margin-bottom: 16px;
+  gap: 14px;
+  padding: 20px 24px;
+  background: linear-gradient(135deg, #D91B1B 0%, #9D1010 100%);
+  color: #FFFFFF;
 }
-.peserta-print-emoji {
-  font-size: 36px;
-  line-height: 1;
-}
-.peserta-print-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin: 0;
-  color: #1F2937;
-}
-.peserta-print-body { font-size: 13px; }
-.peserta-print-meta {
-  font-size: 12px;
-  color: #6B7280;
-  margin: 0 0 16px;
-}
+.peserta-print-emoji { font-size: 36px; line-height: 1; flex-shrink: 0; }
+.peserta-print-title { font-size: 21px; font-weight: 800; margin: 0; color: #FFFFFF; }
+.peserta-print-sub { font-size: 12px; color: rgba(255, 255, 255, 0.9); margin-top: 3px; }
+.peserta-print-body { padding: 20px 24px; font-size: 13px; }
 .peserta-print-section { margin-bottom: 20px; }
 .peserta-print-section-title {
-  font-size: 14px;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: #1F2937;
-  margin: 0 0 8px;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  font-size: 13px; font-weight: 800; text-transform: uppercase;
+  color: #9D1010; margin: 0 0 8px;
+  display: flex; align-items: center; gap: 8px;
 }
 .peserta-print-section-count {
-  font-size: 11px;
-  font-weight: 600;
-  color: #6B7280;
-  background: #F3F4F6;
-  padding: 2px 8px;
-  border-radius: 10px;
-  text-transform: none;
+  font-size: 11px; font-weight: 700; color: #374151;
+  background: #F3F4F6; padding: 2px 8px; border-radius: 999px; text-transform: none;
 }
 .peserta-print-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
+  width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed;
 }
-.peserta-print-table thead {
-  background: #F9FAFB;
+.peserta-print-table thead { background: #FEF2F2; }
+.peserta-print-th-no, .peserta-print-th-nama, .peserta-print-th-jk, .peserta-print-th-umur, .peserta-print-th-status {
+  padding: 8px 8px; text-align: left; font-weight: 700; color: #9D1010;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
+  border-bottom: 1.5px solid #FECACA;
 }
-.peserta-print-th-no,
-.peserta-print-th-jk,
-.peserta-print-th-umur,
-.peserta-print-th-status {
-  padding: 8px 6px;
-  text-align: left;
-  font-weight: 600;
-  color: #6B7280;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  border-bottom: 1px solid #E5E7EB;
+.peserta-print-th-no { width: 42px; }
+.peserta-print-th-jk { width: 46px; }
+.peserta-print-th-umur { width: 68px; }
+.peserta-print-th-status { width: 78px; }
+.peserta-print-td-no, .peserta-print-td-nama, .peserta-print-td-jk, .peserta-print-td-umur, .peserta-print-td-status {
+  padding: 8px 8px; border-bottom: 1px solid #F3F4F6; font-variant-numeric: tabular-nums;
 }
-.peserta-print-th-nama { padding: 8px 6px; text-align: left; font-weight: 600; color: #6B7280; font-size: 10px; text-transform: uppercase; border-bottom: 1px solid #E5E7EB; }
-.peserta-print-td-no,
-.peserta-print-td-jk,
-.peserta-print-td-umur,
-.peserta-print-td-status {
-  padding: 8px 6px;
-  border-bottom: 1px solid #F3F4F6;
-  color: #374151;
-}
-.peserta-print-td-no { width: 40px; color: #6B7280; }
-.peserta-print-td-jk { width: 40px; font-weight: 600; }
-.peserta-print-td-umur { width: 70px; }
-.peserta-print-td-status { width: 80px; }
-.peserta-print-td-nama { padding: 8px 6px; border-bottom: 1px solid #F3F4F6; font-weight: 600; color: #1F2937; }
+.peserta-print-td-no { color: #6B7280; }
+.peserta-print-td-nama { font-weight: 700; color: #111827; word-break: break-word; }
+.peserta-print-td-jk { font-weight: 700; color: #374151; }
+.peserta-print-td-umur { color: #374151; }
+.peserta-print-td-status { font-weight: 700; }
+.peserta-print-td-status.is-hadir { color: #15803D; }
+.peserta-print-td-status.is-absen { color: #B91C1C; }
 .peserta-print-footer {
-  margin: 20px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid #E5E7EB;
-  font-size: 11px;
-  color: #9CA3AF;
-  text-align: center;
+  margin: 18px 0 0; padding-top: 12px; border-top: 1px solid #E5E7EB;
+  font-size: 11px; color: #6B7280; text-align: center;
 }
 </style>
