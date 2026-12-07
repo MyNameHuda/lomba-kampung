@@ -5,11 +5,42 @@
 //   - INSERT uses `RETURNING id` instead of `lastInsertRowid`
 //   - `unixepoch()` → `EXTRACT(EPOCH FROM NOW())::bigint`
 //   - `getClient().execute({sql, args})` → `getPool().query(sql, args)`
-import { all, get, getPool, returningId, run, type DbRow, type DbValue } from "./client";
+import { all, get, run, tx, type DbRow, type DbValue, type TxClient } from "./client";
 import { toCamel, toCamelAll } from "./internal";
 import { getKategori } from "./kategori";
-import { ensureJuaraColumn, ensureKualifikasiV4Columns } from "./migrations";
-import type { DisplaySection, JenisKelamin, Pendaftar, PendaftarStatus } from "./types";
+import type { DisplaySection, JenisKelamin, Kategori, Pendaftar, PendaftarStatus } from "./types";
+
+function currentJakartaYear(): number {
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+  }).format(new Date());
+  return Number(formatted) || new Date().getUTCFullYear();
+}
+
+// Atomically allocate `count` consecutive registration numbers for `year`
+// using the `nomor_counter` table inside an active transaction.
+async function allocateNomorRange(
+  q: TxClient,
+  year: number,
+  count: number
+): Promise<{ start: number; end: number }> {
+  const row = await q.one<{ last_num: number }>(
+    `INSERT INTO nomor_counter (year, last_num)
+     VALUES ($1, $2)
+     ON CONFLICT (year) DO UPDATE
+       SET last_num = nomor_counter.last_num + $2
+     RETURNING last_num`,
+    year,
+    count
+  );
+  const end = Number(row?.last_num ?? count);
+  return { start: end - count + 1, end };
+}
+
+function formatNomor(year: number, seq: number): string {
+  return `LMB-${year}-${String(seq).padStart(4, "0")}`;
+}
 
 // =================== Read ===================
 export async function getPendaftar(): Promise<Pendaftar[]> {
@@ -72,7 +103,7 @@ export async function getPendaftarCountsByLombaBatch(
   if (lombaIds.length === 0) return map;
   const rows = await all<{ lomba_id: number; status: string; c: number }>(
     "SELECT lomba_id, status, COUNT(*) as c FROM pendaftar WHERE lomba_id = ANY($1) GROUP BY lomba_id, status",
-    [lombaIds]
+    lombaIds
   );
   for (const r of rows) {
     const m = map.get(Number(r.lomba_id));
@@ -83,6 +114,34 @@ export async function getPendaftarCountsByLombaBatch(
     if (r.status !== "ditolak") m.total += n;
   }
   return map;
+}
+
+// Single unparameterized GROUP BY query for all lomba + overall status totals.
+// Allows dashboard and peserta-list to run in 1 parallel wave with getLomba().
+export async function getPendaftarCountsByLombaAll(): Promise<{
+  byLomba: Map<number, { disetujui: number; pending: number; total: number }>;
+  totals: { total: number; pending: number; disetujui: number; ditolak: number };
+}> {
+  const rows = await all<{ lomba_id: number; status: string; c: number }>(
+    "SELECT lomba_id, status, COUNT(*) as c FROM pendaftar GROUP BY lomba_id, status"
+  );
+  const byLomba = new Map<number, { disetujui: number; pending: number; total: number }>();
+  const totals = { total: 0, pending: 0, disetujui: 0, ditolak: 0 };
+  for (const r of rows) {
+    const n = Number(r.c);
+    totals.total += n;
+    if (r.status === "pending") totals.pending += n;
+    else if (r.status === "disetujui") totals.disetujui += n;
+    else if (r.status === "ditolak") totals.ditolak += n;
+
+    const lid = Number(r.lomba_id);
+    let m = byLomba.get(lid);
+    if (!m) { m = { disetujui: 0, pending: 0, total: 0 }; byLomba.set(lid, m); }
+    if (r.status === "disetujui") m.disetujui += n;
+    else if (r.status === "pending") m.pending += n;
+    if (r.status !== "ditolak") m.total += n;
+  }
+  return { byLomba, totals };
 }
 
 export async function getPendaftarByLomba(lombaId: number, status?: PendaftarStatus): Promise<Pendaftar[]> {
@@ -109,40 +168,32 @@ export async function createPendaftar(
     isSemiFinalist?: 0 | 1 | null;
   }
 ): Promise<{ id: number; nomor: string }> {
-  const year = new Date().getFullYear();
-  const maxRow = await get<{ m: number | null }>(
-    `SELECT MAX(CAST(SUBSTRING(nomor FROM 10) AS INTEGER)) as m
-     FROM pendaftar
-     WHERE nomor LIKE $1`,
-    `LMB-${year}-%`
-  );
-  const nextNum = (maxRow?.m ?? 0) + 1;
-  const nomor = `LMB-${year}-${String(nextNum).padStart(4, "0")}`;
-  // Postgres has no lastInsertRowid — use RETURNING id. Tipe parser will keep
-  // id as number (oid 23 = int4) thanks to client.ts setTypeParser(23, ...).
-  const id = await returningId<{ id: number }>(
-    `INSERT INTO pendaftar (nomor, nama, no_wa, jenis_kelamin, kategori_id, umur, lomba_id, status, sumber, hadir)
-     VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9)
-     RETURNING id`,
-    nomor,
-    data.nama,
-    data.jenisKelamin,
-    data.kategoriId,
-    data.umur,
-    data.lombaId,
-    data.status ?? "pending",
-    data.sumber,
-    data.hadir ? 1 : 0
-  );
-  return { id, nomor };
+  const year = currentJakartaYear();
+  return await tx(async (q) => {
+    const { start } = await allocateNomorRange(q, year, 1);
+    const nomor = formatNomor(year, start);
+    const inserted = await q.one<{ id: number }>(
+      `INSERT INTO pendaftar (nomor, nama, no_wa, jenis_kelamin, kategori_id, umur, lomba_id, status, sumber, hadir)
+       VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id`,
+      nomor,
+      data.nama,
+      data.jenisKelamin,
+      data.kategoriId,
+      data.umur,
+      data.lombaId,
+      data.status ?? "pending",
+      data.sumber,
+      data.hadir ? 1 : 0
+    );
+    return { id: Number(inserted?.id ?? 0), nomor };
+  });
 }
 
 export async function updatePendaftar(id: number, updates: Partial<Pendaftar>): Promise<void> {
-  // Build SET clause and parameter list with explicit placeholder numbers from
-  // the start (Postgres doesn't accept skipped placeholders, so we can't just
-  // use $1 everywhere and renumber).
   const sets: string[] = [];
-  const vals: (string | number | null)[] = [];
+  const vals: DbValue[] = [];
+  const assignedCols = new Set<string>();
   const map: Record<keyof Pendaftar, string> = {
     id: "id",
     nomor: "nomor",
@@ -161,29 +212,89 @@ export async function updatePendaftar(id: number, updates: Partial<Pendaftar>): 
     createdAt: "created_at",
     updatedAt: "updated_at",
   };
+  const shouldClearStage = updates.status === "ditolak" || updates.status === "pending";
   for (const [k, v] of Object.entries(updates)) {
+    if (v === undefined) continue;
     if (k === "id" || k === "createdAt" || k === "updatedAt") continue;
     const colName = map[k as keyof Pendaftar];
     if (!colName) continue;
-    const paramIdx = vals.length + 1; // +1 because the WHERE id placeholder will be appended after
-    if (k === "hadir") { sets.push(`hadir = $${paramIdx}`); vals.push(v ? 1 : 0); }
-    else { sets.push(`${colName} = $${paramIdx}`); vals.push(v as string | number | null); }
-  }
-  if (updates.status === "ditolak") {
+    if (shouldClearStage && (colName === "juara_rank" || colName === "is_finalist" || colName === "is_semi_finalist")) {
+      continue;
+    }
     const paramIdx = vals.length + 1;
-    sets.push(`juara_rank = $${paramIdx}`);
-    vals.push(null);
+    assignedCols.add(colName);
+    if (k === "hadir") {
+      sets.push(`hadir = $${paramIdx}`);
+      vals.push(v ? 1 : 0);
+    } else {
+      sets.push(`${colName} = $${paramIdx}`);
+      vals.push(v as string | number | null);
+    }
+  }
+  if (shouldClearStage) {
+    if (!assignedCols.has("juara_rank")) sets.push("juara_rank = NULL");
+    if (!assignedCols.has("is_finalist")) sets.push("is_finalist = NULL");
+    if (!assignedCols.has("is_semi_finalist")) sets.push("is_semi_finalist = NULL");
   }
   if (sets.length === 0) return;
-  // updated_at is a fixed expression (no placeholder).
   sets.push("updated_at = EXTRACT(EPOCH FROM NOW())::bigint");
-  // WHERE id = last placeholder
   const whereIdx = vals.length + 1;
   vals.push(id);
   await run(
     `UPDATE pendaftar SET ${sets.join(", ")} WHERE id = $${whereIdx}`,
-    ...(vals as DbValue[])
+    ...vals
   );
+}
+
+export async function bulkUpdatePendaftarStatus(
+  ids: number[],
+  status: PendaftarStatus,
+  alasanTolak?: string | null
+): Promise<number> {
+  if (ids.length === 0) return 0;
+  if (status === "ditolak") {
+    const res = await run(
+      `UPDATE pendaftar
+       SET status = 'ditolak',
+           alasan_tolak = $2,
+           juara_rank = NULL,
+           is_finalist = NULL,
+           is_semi_finalist = NULL,
+           updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+       WHERE id = ANY($1)`,
+      ids,
+      alasanTolak ?? null
+    );
+    return res.changes;
+  }
+  if (status === "pending") {
+    const res = await run(
+      `UPDATE pendaftar
+       SET status = 'pending',
+           juara_rank = NULL,
+           is_finalist = NULL,
+           is_semi_finalist = NULL,
+           updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+       WHERE id = ANY($1)`,
+      ids
+    );
+    return res.changes;
+  }
+  const res = await run(
+    `UPDATE pendaftar
+     SET status = 'disetujui',
+         alasan_tolak = NULL,
+         updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+     WHERE id = ANY($1)`,
+    ids
+  );
+  return res.changes;
+}
+
+export async function bulkDeletePendaftar(ids: number[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const res = await run("DELETE FROM pendaftar WHERE id = ANY($1)", ids);
+  return res.changes;
 }
 
 export async function deletePendaftar(id: number): Promise<void> {
@@ -195,49 +306,72 @@ export async function bulkCopyPendaftar(
   targetLombaId: number,
   targetEligibleKategori: string[]
 ): Promise<{ copied: number; skippedDuplicate: number; skippedKategori: number; copiedIds: number[] }> {
-  const sourceRows = await getPendaftarByLomba(sourceLombaId, "disetujui");
-  if (sourceRows.length === 0) {
-    return { copied: 0, skippedDuplicate: 0, skippedKategori: 0, copiedIds: [] };
-  }
-
-  const targetRows = await getPendaftarByLomba(targetLombaId);
-  const eligibleSet = new Set(targetEligibleKategori);
-  const normalize = (s: string) => s.trim().toLowerCase();
-  const existingNames = new Set(targetRows.map((p) => normalize(p.nama)));
-
-  let copied = 0;
-  let skippedDuplicate = 0;
-  let skippedKategori = 0;
-  const copiedIds: number[] = [];
-  for (const src of sourceRows) {
-    if (!eligibleSet.has(src.kategoriId)) {
-      skippedKategori++;
-      continue;
+  const year = currentJakartaYear();
+  return await tx(async (q) => {
+    const sourceRows = toCamelAll<Pendaftar>(
+      await q.query<DbRow>(
+        "SELECT * FROM pendaftar WHERE lomba_id = $1 AND status = 'disetujui' ORDER BY nomor",
+        sourceLombaId
+      )
+    );
+    if (sourceRows.length === 0) {
+      return { copied: 0, skippedDuplicate: 0, skippedKategori: 0, copiedIds: [] };
     }
-    if (existingNames.has(normalize(src.nama))) {
-      skippedDuplicate++;
-      continue;
+
+    // Ignore 'ditolak' rows in target so rejected entries never block valid copies.
+    const targetRows = await q.query<{ nama: string; kategori_id: string }>(
+      "SELECT nama, kategori_id FROM pendaftar WHERE lomba_id = $1 AND status != 'ditolak'",
+      targetLombaId
+    );
+    const eligibleSet = new Set(targetEligibleKategori);
+    const dedupKey = (kategoriId: string, nama: string) =>
+      `${kategoriId}|${nama.trim().toLowerCase()}`;
+    const existingKeys = new Set(targetRows.map((p) => dedupKey(p.kategori_id, p.nama)));
+
+    let skippedDuplicate = 0;
+    let skippedKategori = 0;
+    const toInsert: Pendaftar[] = [];
+    for (const src of sourceRows) {
+      if (!eligibleSet.has(src.kategoriId)) {
+        skippedKategori++;
+        continue;
+      }
+      const key = dedupKey(src.kategoriId, src.nama);
+      if (existingKeys.has(key)) {
+        skippedDuplicate++;
+        continue;
+      }
+      existingKeys.add(key);
+      toInsert.push(src);
     }
-    // Auto-approve the copy: source rows are already `disetujui` (line 198
-    // filtered for that) and the user is explicitly asking to copy them
-    // across lomba, so re-approving each one would be a meaningless click.
-    // `sumber: "manual"` keeps the row tagged as a copy (vs "publik" from
-    // the public form) so the input-manual UI can style it differently.
-    const result = await createPendaftar({
-      nama: src.nama,
-      jenisKelamin: src.jenisKelamin,
-      kategoriId: src.kategoriId,
-      umur: src.umur,
-      lombaId: targetLombaId,
-      sumber: "manual",
-      status: "disetujui",
-      hadir: true,
-    });
-    copiedIds.push(result.id);
-    copied++;
-    existingNames.add(normalize(src.nama));
-  }
-  return { copied, skippedDuplicate, skippedKategori, copiedIds };
+
+    if (toInsert.length === 0) {
+      return { copied: 0, skippedDuplicate, skippedKategori, copiedIds: [] };
+    }
+
+    // Reserve all K registration numbers in 1 atomic query, then insert all K rows in 1 batch.
+    const { start } = await allocateNomorRange(q, year, toInsert.length);
+    const placeholders: string[] = [];
+    const params: DbValue[] = [];
+    for (let i = 0; i < toInsert.length; i++) {
+      const src = toInsert[i];
+      const nomor = formatNomor(year, start + i);
+      const base = params.length;
+      placeholders.push(
+        `($${base + 1}, $${base + 2}, NULL, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, 'disetujui', 'manual', 1)`
+      );
+      params.push(nomor, src.nama, src.jenisKelamin, src.kategoriId, src.umur, targetLombaId);
+    }
+
+    const inserted = await q.query<{ id: number }>(
+      `INSERT INTO pendaftar (nomor, nama, no_wa, jenis_kelamin, kategori_id, umur, lomba_id, status, sumber, hadir)
+       VALUES ${placeholders.join(", ")}
+       RETURNING id`,
+      ...params
+    );
+    const copiedIds = inserted.map((r) => Number(r.id));
+    return { copied: copiedIds.length, skippedDuplicate, skippedKategori, copiedIds };
+  });
 }
 
 // =================== Counts ===================
@@ -288,26 +422,17 @@ export async function countPendaftarByLombaBatch(
 ): Promise<Map<number, number>> {
   const map = new Map<number, number>();
   if (lombaIds.length === 0) return map;
-  // Build the SQL string + params based on whether `status` is provided.
-  // Two separate strings (NOT a ternary on `all()`) so the bundler can't
-  // collapse branches — the v1 bundler once dropped the 1-param branch and
-  // shipped a query that expected 2 params when called with 1.
-  const idsParam = [lombaIds];
   let rows: Array<{ lomba_id: number; c: number }>;
   if (status) {
-    // Spread the args so each is a separate pg parameter ($1, $2).
-    // DO NOT pass `[idsParam, status]` as a single array — that would bind
-    // $1 = [idsParam, status] and leave $2 unbound (causing "bind message
-    // supplies 1 parameters, but prepared statement requires 2").
     rows = await all<{ lomba_id: number; c: number }>(
       "SELECT lomba_id, COUNT(*) as c FROM pendaftar WHERE lomba_id = ANY($1) AND status = $2 GROUP BY lomba_id",
-      idsParam,
+      lombaIds,
       status
     );
   } else {
     rows = await all<{ lomba_id: number; c: number }>(
       "SELECT lomba_id, COUNT(*) as c FROM pendaftar WHERE lomba_id = ANY($1) AND status != 'ditolak' GROUP BY lomba_id",
-      idsParam
+      lombaIds
     );
   }
   for (const r of rows) {
@@ -324,46 +449,40 @@ function sectionForKategori(k: { min: number; max: number }): SectionKind {
   return "dewasa";
 }
 
-export async function groupPendaftarForLomba(lombaId: number): Promise<{
+// Pure in-memory grouping helper — zero DB queries when caller already has
+// approved pendaftar rows and kategori list.
+export function groupApprovedPendaftar(
+  rows: ReadonlyArray<{ nama: string; umur: number; jenisKelamin: JenisKelamin; kategoriId: string; createdAt: number }>,
+  kats: ReadonlyArray<Kategori>
+): {
   balita: { nama: string; umur: number }[];
   anakL: { nama: string; umur: number }[];
   anakP: { nama: string; umur: number }[];
   dewasa: { nama: string; umur: number }[];
   sections: DisplaySection[];
-}> {
-  const [rows, kats] = await Promise.all([
-    all<{ nama: string; umur: number; jenis_kelamin: JenisKelamin; kategori_id: string; created_at: number }>(
-      `SELECT nama, umur, jenis_kelamin, kategori_id, created_at
-       FROM pendaftar
-       WHERE lomba_id = $1 AND status = 'disetujui'
-       ORDER BY created_at ASC`,
-      lombaId
-    ),
-    getKategori(),
-  ]);
-
+} {
   const katMap = new Map(kats.map((k) => [k.id, k]));
 
-  const balita: typeof rows = [];
-  const anakL: typeof rows = [];
-  const anakP: typeof rows = [];
-  const dewasa: typeof rows = [];
+  const balita: Array<typeof rows[number]> = [];
+  const anakL: Array<typeof rows[number]> = [];
+  const anakP: Array<typeof rows[number]> = [];
+  const dewasa: Array<typeof rows[number]> = [];
 
   for (const r of rows) {
-    const k = katMap.get(r.kategori_id);
+    const k = katMap.get(r.kategoriId);
     if (!k) continue;
     const sec = sectionForKategori(k);
     if (sec === "balita") balita.push(r);
     else if (sec === "anak") {
-      if (r.jenis_kelamin === "L") anakL.push(r);
+      if (r.jenisKelamin === "L") anakL.push(r);
       else anakP.push(r);
     } else dewasa.push(r);
   }
 
   const sortByUmur = (a: typeof rows[number], b: typeof rows[number]) =>
-    a.umur - b.umur || a.created_at - b.created_at || 0;
+    a.umur - b.umur || a.createdAt - b.createdAt || 0;
   const sortByDaftar = (a: typeof rows[number], b: typeof rows[number]) =>
-    a.created_at - b.created_at || 0;
+    a.createdAt - b.createdAt || 0;
   balita.sort(sortByUmur);
   anakL.sort(sortByUmur);
   anakP.sort(sortByUmur);
@@ -372,27 +491,23 @@ export async function groupPendaftarForLomba(lombaId: number): Promise<{
   function rangeFor(section: SectionKind, fallback: string): string {
     const katsInSection = kats.filter((k) => sectionForKategori(k) === section);
     if (katsInSection.length === 0) return fallback;
-    const mins = katsInSection.map((k) => k.min);
-    const maxs = katsInSection.map((k) => k.max);
-    const lo = Math.min(...mins);
-    const hi = Math.max(...maxs);
+    const lo = Math.min(...katsInSection.map((k) => k.min));
+    const hi = Math.max(...katsInSection.map((k) => k.max));
     if (hi >= 999) return `${lo}+ tahun`;
     return `${lo}–${hi} tahun`;
   }
 
-  const buildPeserta = (arr: typeof rows) => arr.map((r) => ({ nama: r.nama, umur: r.umur, jenisKelamin: r.jenis_kelamin, kategoriId: r.kategori_id }));
+  const buildPeserta = (arr: Array<typeof rows[number]>) =>
+    arr.map((r) => ({ nama: r.nama, umur: r.umur, jenisKelamin: r.jenisKelamin, kategoriId: r.kategoriId }));
 
-  const findNamaByMin = () => kats.find((k) => k.min === 0 && k.max === 4)?.nama || "Balita";
+  const findBalitaNama = () => kats.find((k) => sectionForKategori(k) === "balita")?.nama || "Balita";
   const findAnakL = () => kats.find((k) => k.id === "k_anak_l")?.nama || "Anak (Laki-laki)";
   const findAnakP = () => kats.find((k) => k.id === "k_anak_p")?.nama || "Anak (Perempuan)";
-  const findDewasaNama = () => {
-    const dewasaKat = kats.find((k) => k.min >= 18);
-    return dewasaKat?.nama || "Dewasa";
-  };
+  const findDewasaNama = () => kats.find((k) => k.min >= 18)?.nama || "Dewasa";
 
   const sections: DisplaySection[] = [];
   if (balita.length > 0) {
-    sections.push({ key: "balita", title: findNamaByMin(), rangeLabel: rangeFor("balita", "0–4 tahun"), peserta: buildPeserta(balita) });
+    sections.push({ key: "balita", title: findBalitaNama(), rangeLabel: rangeFor("balita", "0–4 tahun"), peserta: buildPeserta(balita) });
   }
   if (anakL.length > 0) {
     sections.push({ key: "anakL", title: findAnakL(), rangeLabel: rangeFor("anak", "5–17 tahun"), peserta: buildPeserta(anakL) });
@@ -413,6 +528,20 @@ export async function groupPendaftarForLomba(lombaId: number): Promise<{
   };
 }
 
+export async function groupPendaftarForLomba(lombaId: number): Promise<{
+  balita: { nama: string; umur: number }[];
+  anakL: { nama: string; umur: number }[];
+  anakP: { nama: string; umur: number }[];
+  dewasa: { nama: string; umur: number }[];
+  sections: DisplaySection[];
+}> {
+  const [rows, kats] = await Promise.all([
+    getPendaftarByLomba(lombaId, "disetujui"),
+    getKategori(),
+  ]);
+  return groupApprovedPendaftar(rows, kats);
+}
+
 // =================== Juara (stage system MVP) ===================
 type JuaraSlim = {
   pendaftarId: number;
@@ -424,43 +553,71 @@ type JuaraSlim = {
 };
 
 export async function setJuaraRank(
+  lombaId: number,
   pendaftarId: number,
   rank: number
 ): Promise<{ lombaId: number; kategoriId: string; rank: number } | null> {
-  await ensureJuaraColumn();
-  const p = await get<{ lomba_id: number; kategori_id: string }>(
-    "SELECT lomba_id, kategori_id FROM pendaftar WHERE id = $1",
-    pendaftarId
-  );
-  if (!p) return null;
+  return await tx(async (q) => {
+    const lombaRow = await q.one<{ status: string }>(
+      "SELECT status FROM lomba WHERE id = $1 FOR UPDATE",
+      lombaId
+    );
+    if (!lombaRow || lombaRow.status === "selesai") return null;
 
-  await run(
-    `UPDATE pendaftar SET juara_rank = NULL
-     WHERE lomba_id = $1 AND kategori_id = $2 AND juara_rank = $3 AND id != $4`,
-    p.lomba_id,
-    p.kategori_id,
-    rank,
-    pendaftarId
-  );
-  await run(
-    "UPDATE pendaftar SET juara_rank = $1 WHERE id = $2",
-    rank,
-    pendaftarId
-  );
-  return { lombaId: p.lomba_id, kategoriId: p.kategori_id, rank };
+    const p = await q.one<{ lomba_id: number; kategori_id: string }>(
+      `SELECT lomba_id, kategori_id FROM pendaftar
+       WHERE id = $1 AND lomba_id = $2 AND status = 'disetujui'`,
+      pendaftarId,
+      lombaId
+    );
+    if (!p) return null;
+
+    await q.run(
+      `UPDATE pendaftar
+       SET juara_rank = NULL, updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+       WHERE lomba_id = $1 AND kategori_id = $2 AND juara_rank = $3 AND id != $4`,
+      p.lomba_id,
+      p.kategori_id,
+      rank,
+      pendaftarId
+    );
+    await q.run(
+      `UPDATE pendaftar
+       SET juara_rank = $1, updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+       WHERE id = $2 AND lomba_id = $3`,
+      rank,
+      pendaftarId,
+      lombaId
+    );
+    return { lombaId: p.lomba_id, kategoriId: p.kategori_id, rank };
+  });
 }
 
-export async function clearJuaraRank(pendaftarId: number): Promise<void> {
-  await run(
-    "UPDATE pendaftar SET juara_rank = NULL WHERE id = $1",
-    pendaftarId
-  );
+export async function clearJuaraRank(
+  lombaId: number,
+  pendaftarId: number
+): Promise<boolean> {
+  return await tx(async (q) => {
+    const lombaRow = await q.one<{ status: string }>(
+      "SELECT status FROM lomba WHERE id = $1 FOR UPDATE",
+      lombaId
+    );
+    if (!lombaRow || lombaRow.status === "selesai") return false;
+
+    const res = await q.run(
+      `UPDATE pendaftar
+       SET juara_rank = NULL, updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+       WHERE id = $1 AND lomba_id = $2`,
+      pendaftarId,
+      lombaId
+    );
+    return res.changes > 0;
+  });
 }
 
 export async function getJuaraByLomba(
   lombaId: number
 ): Promise<Record<string, JuaraSlim[]>> {
-  await ensureJuaraColumn();
   const rows = await all<{
     id: number;
     nama: string;
@@ -494,7 +651,6 @@ export async function countJuaraByKategori(
   lombaId: number,
   kategoriId: string
 ): Promise<Record<1 | 2 | 3, number>> {
-  await ensureJuaraColumn();
   const rows = await all<{ juara_rank: number; c: number }>(
     `SELECT juara_rank, COUNT(*) as c
      FROM pendaftar
@@ -523,25 +679,27 @@ export async function countJuaraByKategori(
 export async function getJuaraSummaryBatch(
   lombaList: Array<{ id: number; kategoriEligible?: string[] | null }>
 ): Promise<Record<number, { totalJuara: number; allReady: boolean }>> {
-  await ensureJuaraColumn();
   const summary: Record<number, { totalJuara: number; allReady: boolean }> = {};
   if (lombaList.length === 0) return summary;
   for (const l of lombaList) {
     summary[l.id] = { totalJuara: 0, allReady: true };
   }
 
-  // One query, GROUP BY (lomba_id, kategori_id, juara_rank). Returns at most
-  // 3 rows per (lomba, kategori) that has winners.
+  // One query scoped to the requested lomba IDs, GROUP BY (lomba_id, kategori_id, juara_rank).
+  const lombaIds = lombaList.map((l) => l.id);
   const rows = await all<{ lomba_id: number; kategori_id: string; juara_rank: number; c: number }>(
     `SELECT lomba_id, kategori_id, juara_rank, COUNT(*) as c
      FROM pendaftar
-     WHERE juara_rank IS NOT NULL
+     WHERE lomba_id = ANY($1) AND juara_rank IS NOT NULL
      GROUP BY lomba_id, kategori_id, juara_rank`,
+    lombaIds
   );
 
   // Build (lombaId, kategoriId) → { ju1, ju2, ju3 } pivot
   const pivot = new Map<string, { ju1: number; ju2: number; ju3: number }>();
   for (const r of rows) {
+    const entry = summary[Number(r.lomba_id)];
+    if (!entry) continue;
     const key = `${r.lomba_id}|${r.kategori_id}`;
     let cell = pivot.get(key);
     if (!cell) {
@@ -552,7 +710,7 @@ export async function getJuaraSummaryBatch(
     if (rank === 1) cell.ju1 = Number(r.c);
     else if (rank === 2) cell.ju2 = Number(r.c);
     else if (rank === 3) cell.ju3 = Number(r.c);
-    summary[Number(r.lomba_id)].totalJuara += Number(r.c);
+    entry.totalJuara += Number(r.c);
   }
 
   // allReady = every eligible kategori has at least 1 ju1 AND 1 ju2
@@ -574,39 +732,62 @@ export async function getJuaraSummaryBatch(
   return summary;
 }
 
-// =================== Finalist (stage system v4) ===================
+// =================== Finalist / Semi-Finalist (stage system v4) ===================
+// Scoped strictly to (lombaId, pendaftarId, status='disetujui') on non-selesai lomba,
+// and cascade-clears downstream stage columns when demoting/resetting a participant.
 export async function setFinalist(
+  lombaId: number,
   pendaftarId: number,
   status: 0 | 1 | null
-): Promise<void> {
-  await ensureKualifikasiV4Columns();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      // pg.Pool.query signature: query(sql, params?) — params must be array.
-      // If status is null we need to bind NULL, not "null" string.
-      await getPool().query("UPDATE pendaftar SET is_finalist = $1 WHERE id = $2", [status, pendaftarId]);
-      return;
-    } catch (e) {
-      if (attempt === 2) throw e;
-      await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
-    }
-  }
+): Promise<boolean> {
+  return await tx(async (q) => {
+    const lombaRow = await q.one<{ status: string }>(
+      "SELECT status FROM lomba WHERE id = $1 FOR UPDATE",
+      lombaId
+    );
+    if (!lombaRow || lombaRow.status === "selesai") return false;
+
+    const sql =
+      status === 1
+        ? `UPDATE pendaftar
+           SET is_finalist = $1, updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+           WHERE id = $2 AND lomba_id = $3 AND status = 'disetujui'`
+        : `UPDATE pendaftar
+           SET is_finalist = $1,
+               is_semi_finalist = NULL,
+               juara_rank = NULL,
+               updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+           WHERE id = $2 AND lomba_id = $3 AND status = 'disetujui'`;
+    const res = await q.run(sql, status, pendaftarId, lombaId);
+    return res.changes > 0;
+  });
 }
 
 export async function setSemiFinalist(
+  lombaId: number,
   pendaftarId: number,
   status: 0 | 1 | null
-): Promise<void> {
-  await ensureKualifikasiV4Columns();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      await getPool().query("UPDATE pendaftar SET is_semi_finalist = $1 WHERE id = $2", [status, pendaftarId]);
-      return;
-    } catch (e) {
-      if (attempt === 2) throw e;
-      await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
-    }
-  }
+): Promise<boolean> {
+  return await tx(async (q) => {
+    const lombaRow = await q.one<{ status: string }>(
+      "SELECT status FROM lomba WHERE id = $1 FOR UPDATE",
+      lombaId
+    );
+    if (!lombaRow || lombaRow.status === "selesai") return false;
+
+    const sql =
+      status === 1
+        ? `UPDATE pendaftar
+           SET is_semi_finalist = $1, updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+           WHERE id = $2 AND lomba_id = $3 AND status = 'disetujui' AND is_finalist = 1`
+        : `UPDATE pendaftar
+           SET is_semi_finalist = $1,
+               juara_rank = NULL,
+               updated_at = EXTRACT(EPOCH FROM NOW())::bigint
+           WHERE id = $2 AND lomba_id = $3 AND status = 'disetujui' AND is_finalist = 1`;
+    const res = await q.run(sql, status, pendaftarId, lombaId);
+    return res.changes > 0;
+  });
 }
 
 type SemiFinalKategoriStatus = {
@@ -621,7 +802,6 @@ export async function getSemiFinalStatusByKategori(
   lombaId: number,
   kategoriId: string
 ): Promise<SemiFinalKategoriStatus> {
-  await ensureKualifikasiV4Columns();
   const rows = await all<{ c: number; s: number | null }>(
     `SELECT is_semi_finalist as s, COUNT(*) as c
      FROM pendaftar
@@ -638,7 +818,7 @@ export async function getSemiFinalStatusByKategori(
     else pending = Number(r.c);
   }
   const total = lolos + gugur + pending;
-  return { lolos, gugur, pending, total, readyToTutup: pending === 0 };
+  return { lolos, gugur, pending, total, readyToTutup: total > 0 && pending === 0 };
 }
 
 type KualifikasiKategoriStatus = {
@@ -653,7 +833,6 @@ export async function getKualifikasiStatusByKategori(
   lombaId: number,
   kategoriId: string
 ): Promise<KualifikasiKategoriStatus> {
-  await ensureKualifikasiV4Columns();
   const rows = await all<{ c: number; s: number | null }>(
     `SELECT is_finalist as s, COUNT(*) as c
      FROM pendaftar
@@ -669,5 +848,5 @@ export async function getKualifikasiStatusByKategori(
     else pending = Number(r.c);
   }
   const total = lolos + gugur + pending;
-  return { lolos, gugur, pending, total, readyToTutup: pending === 0 };
+  return { lolos, gugur, pending, total, readyToTutup: total > 0 && pending === 0 };
 }

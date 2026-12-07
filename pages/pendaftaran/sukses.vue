@@ -2,19 +2,32 @@
 // Public success page — Vue 3 port of app/lomba/[id]/daftar/sukses/page.tsx + print-button.tsx
 // With festive UI/UX polish.
 import { displayKategoriName } from "~/utils/format";
+import { useNotify } from "~/composables/useNotify";
 
 const route = useRoute();
+const notify = useNotify();
 const nomor = computed(() => (route.query.nomor as string) || "");
 const hasNomor = computed(() => nomor.value.length > 0);
+const requestFetch = useRequestFetch();
 
-const { data } = await useFetch<{
-  pendaftar: { id: number; nama: string; umur: number; jenisKelamin: "L" | "P" } | null;
+type SuksesResponse = {
+  pendaftar: { id: number; nomor?: string; nama: string; umur: number; jenisKelamin: "L" | "P"; status?: string } | null;
   lomba: { id: number; nama: string; emoji: string } | null;
   kategori: { id: string; nama: string } | null;
   cfg: { appName: string; kampungName: string; tahunAktif: string } | null;
-}>(() => (hasNomor.value ? `/api/public/pendaftar-sukses/${nomor.value}` : null), {
-  credentials: "include",
-});
+};
+
+const { data } = await useAsyncData<SuksesResponse | null>(
+  () => `pendaftar-sukses-${nomor.value}`,
+  async () => {
+    if (!hasNomor.value) return null;
+    return await requestFetch<SuksesResponse>(
+      `/api/public/pendaftar-sukses/${encodeURIComponent(nomor.value)}`,
+      { credentials: "include" }
+    );
+  },
+  { watch: [nomor] }
+);
 
 useHead(() => ({
   title: hasNomor.value
@@ -43,7 +56,7 @@ async function doShare() {
       await navigator.clipboard.writeText(
         `Saya baru saja mendaftar lomba ${data.value?.lomba?.nama || ""} di ${data.value?.cfg?.appName || "Lomba Kampung"}. Nomor: ${nomor.value}`
       );
-      alert("Teks disalin ke clipboard");
+      notify.success("Teks disalin ke clipboard");
     } catch {
       // ignore
     }
@@ -82,7 +95,7 @@ async function doShare() {
               <img src="/logo.webp" alt="Logo IPPeKa" class="w-5 h-5 rounded-full object-cover" />
               <span>KARTU PESERTA</span>
             </div>
-            <span class="bg-accent text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold">HUT RI 81</span>
+            <span class="bg-accent text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold">{{ data?.cfg?.tahunAktif || "HUT RI" }}</span>
           </div>
 
           <div class="p-5">
@@ -108,7 +121,9 @@ async function doShare() {
                 </div>
                 <div class="flex justify-between gap-2">
                   <span class="text-[#6B7280]">Status</span>
-                  <span class="font-semibold text-[#B45309]">⏳ Menunggu Verifikasi</span>
+                  <span v-if="data.pendaftar.status === 'disetujui'" class="font-semibold text-[#15803D]">✓ Disetujui</span>
+                  <span v-else-if="data.pendaftar.status === 'ditolak'" class="font-semibold text-[#991B1B]">✕ Ditolak</span>
+                  <span v-else class="font-semibold text-[#B45309]">⏳ Menunggu Verifikasi</span>
                 </div>
               </div>
             </template>
@@ -118,7 +133,7 @@ async function doShare() {
           </div>
 
           <div class="bg-[#F9FAFB] p-3.5 text-center text-[10px] text-[#9CA3AF] italic border-t border-[#E5E7EB]">
-            "Merdeka atau Mati!" — Panitia 17 Agustus Kampung Kadu Jaya
+            "Merdeka atau Mati!" — Panitia 17 Agustus {{ data?.cfg?.kampungName || "Kampung Kadu Jaya" }}
           </div>
         </div>
 

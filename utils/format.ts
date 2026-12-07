@@ -7,7 +7,9 @@
  */
 export function getInitials(name: string): string {
   return name
-    .split(" ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
     .map((s) => s[0])
     .slice(0, 2)
     .join("")
@@ -33,7 +35,48 @@ export function timeAgo(iso: string): string {
  */
 export function dateFmt(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * Format age range cleanly: min=18, max=999 → "18+ tahun"; min=6, max=13 → "6–13 tahun".
+ */
+export function formatAgeRange(min: number, max: number): string {
+  if (max >= 999) return `${min}+ tahun`;
+  return `${min}–${max} tahun`;
+}
+
+/**
+ * Current Indonesian date string pinned to Asia/Jakarta (prevents SSR/client
+ * timezone mismatch between 00:00–06:59 WIB on UTC Vercel servers).
+ */
+export function formatTanggalCetak(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+/**
+ * Convert an Indonesian phone string into a safe https://wa.me/62... URL.
+ * Returns null if the input doesn't look like a valid phone number (e.g. "RT 02").
+ */
+export function toWaUrl(kontak: string | null | undefined): string | null {
+  if (!kontak) return null;
+  let digits = kontak.replace(/\D/g, "");
+  if (digits.startsWith("0")) {
+    digits = "62" + digits.slice(1);
+  }
+  if (digits.length < 9 || digits.length > 15) return null;
+  return `https://wa.me/${digits}`;
 }
 
 /**

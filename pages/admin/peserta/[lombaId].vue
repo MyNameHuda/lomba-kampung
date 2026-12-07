@@ -3,8 +3,8 @@
 import AdminShell from "~/components/AdminShell.vue";
 import DownloadExcelButton from "~/components/DownloadExcelButton.vue";
 import { useNotify } from "~/composables/useNotify";
-import { groupKategoriByPublicName } from "~/utils/format";
-import html2canvas from "html2canvas";
+import { useExportPng } from "~/composables/useExportPng";
+import { formatTanggalCetak, groupKategoriByPublicName, shortNomor } from "~/utils/format";
 
 type PesertaRow = {
   id: number;
@@ -31,15 +31,15 @@ useHead(() => ({ title: `Peserta ${data.value?.lomba?.nama || ""} — Admin` }))
 const sections = computed(() => {
   if (!data.value) return [];
   const byKat = data.value.byKategori;
+  const katMap = new Map(data.value.kats.map((k) => [k.id, k] as const));
   const eligible = Object.keys(byKat);
-  const groups = groupKategoriByPublicName(eligible);
+  const groups = groupKategoriByPublicName(eligible, katMap);
   return groups.map((g) => {
     const flat = g.kategoriIds.flatMap((kid) => byKat[kid] || []);
     return {
       publicName: g.publicName,
       kategoriIds: g.kategoriIds,
       peserta: flat.sort((a, b) => a.umur - b.umur || a.nama.localeCompare(b.nama)),
-      sampleColor: (data.value!.kats.find((k) => k.id === g.kategoriIds[0]) as any)?.colorBorder || "#E5E7EB",
     };
   });
 });
@@ -78,14 +78,11 @@ function sectionStats(peserta: PesertaRow[]) {
   return { had, tot: peserta.length };
 }
 
-// Compact nomor — show last 4 digits with hash prefix
-function shortNomor(full: string) {
-  const m = full.match(/(\d{4})$/);
-  return m ? `#${m[1]}` : full;
-}
-
 const notify = useNotify();
+const busyId = ref<number | null>(null);
 async function toggleHadir(p: PesertaRow) {
+  if (busyId.value === p.id) return;
+  busyId.value = p.id;
   try {
     await $fetch(`/api/admin/pendaftar/${p.id}`, {
       method: "PATCH",
@@ -96,9 +93,12 @@ async function toggleHadir(p: PesertaRow) {
     await refresh();
   } catch {
     notify.error("Gagal ubah status hadir");
+  } finally {
+    busyId.value = null;
   }
 }
 async function deleteP(p: PesertaRow) {
+  if (busyId.value === p.id) return;
   const ok = await notify.confirm({
     title: "Hapus Peserta",
     message: `Hapus ${p.nama}? Data tidak bisa dikembalikan.`,
@@ -106,12 +106,15 @@ async function deleteP(p: PesertaRow) {
     confirmText: "Hapus",
   });
   if (!ok) return;
+  busyId.value = p.id;
   try {
     await $fetch(`/api/admin/pendaftar/${p.id}`, { method: "DELETE", credentials: "include" });
     notify.success("Peserta dihapus");
     await refresh();
   } catch {
     notify.error("Gagal hapus");
+  } finally {
+    busyId.value = null;
   }
 }
 
@@ -122,9 +125,7 @@ function resetFilters() {
 }
 
 // =================== Export Image ===================
-// Capture the current peserta list (respecting active filters + sort) as a PNG
-// download. Same pattern as juara.vue: render a hidden printable card, capture
-// with html2canvas, trigger download. No new page navigation.
+const { downloadElementAsPng } = useExportPng();
 const isExporting = ref(false);
 const hiddenPrint = ref<HTMLElement | null>(null);
 const hiddenPrintData = ref<{
@@ -136,11 +137,10 @@ const hiddenPrintData = ref<{
   tanggalCetak: string;
 } | null>(null);
 
-const tanggalCetakStr = computed(() =>
-  new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date())
-);
+const tanggalCetakStr = computed(() => formatTanggalCetak());
 
 async function exportImage() {
+  if (isExporting.value) return;
   if (filteredSections.value.length === 0) {
     notify.warning("Tidak ada peserta untuk di-export");
     return;
@@ -157,23 +157,11 @@ async function exportImage() {
     };
     await nextTick();
     if (!hiddenPrint.value) throw new Error("Print area not ready");
-    const canvas = await html2canvas(hiddenPrint.value, {
-      backgroundColor: "#FFFFFF",
-      scale: 2,
-      useCORS: true,
-      logging: false,
-    });
-    const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("Gagal render canvas");
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
     const safeNama = (data.value?.lomba?.nama || "lomba").replace(/[^a-zA-Z0-9-_]+/g, "-");
-    a.href = url;
-    a.download = `peserta-${safeNama}-${new Date().toISOString().slice(0, 10)}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    await downloadElementAsPng(
+      hiddenPrint.value,
+      `peserta-${safeNama}-${new Date().toISOString().slice(0, 10)}.png`
+    );
     notify.success("Gambar berhasil di-download");
   } catch (e: any) {
     notify.error(e?.message || "Gagal download gambar");

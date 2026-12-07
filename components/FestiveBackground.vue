@@ -96,23 +96,21 @@ withDefaults(
     linear-gradient(160deg, #F8FAFC 0%, #FDF5F5 40%, #FFF1F1 80%, #FCE5E5 100%);
 }
 
-/* Dot grid texture — very subtle */
+/* Dot grid texture — subtle alpha without expensive full-screen mix-blend-mode */
 .festive-dots {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(225, 29, 29, 0.08) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(225, 29, 29, 0.05) 1px, transparent 1px);
   background-size: 22px 22px;
   background-position: 0 0;
-  opacity: 0.5;
-  mix-blend-mode: multiply;
 }
 
-/* ===== Floating blobs (soft colored circles) ===== */
+/* ===== Floating blobs (GPU-friendly radial falloff without filter: blur) ===== */
 .blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(40px);
-  opacity: 0.55;
+  opacity: 0.4;
+  will-change: transform;
   animation: blobFloat 14s ease-in-out infinite;
 }
 .festive-bg--public .blob-1 {
@@ -187,8 +185,8 @@ withDefaults(
 .confetti {
   position: absolute;
   opacity: 0.65;
+  will-change: transform;
   animation: confettiDrift 8s ease-in-out infinite;
-  filter: drop-shadow(0 2px 4px rgba(225, 29, 29, 0.15));
 }
 
 /* Distribute confetti around the screen with varied positions and timing */

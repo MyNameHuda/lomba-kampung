@@ -1,22 +1,26 @@
-// Global route middleware — runs on every navigation.
-// Protects /admin/* routes (except /admin/login).
-// Nuxt 3 port of Next.js middleware.ts.
-//
-// CRITICAL: use `useRequestFetch()` instead of bare `$fetch` here.
-// - On SSR, bare `$fetch` (from ofetch) cannot resolve a relative URL
-//   like "/api/admin/check-session" because there is no base URL on the
-//   server-side fetch. That throws "Failed to parse URL".
-// - `useRequestFetch()` returns a $fetch instance bound to the current
-//   request: it resolves the base URL on the server AND auto-forwards
-//   the incoming request's cookies (so check-session sees the user's
-//   session cookie). On the client it's the regular $fetch.
-//
-// Explicit imports for vue-tsc typecheck (auto-imports are runtime-only).
-import { defineNuxtRouteMiddleware, navigateTo, useRequestFetch } from "#imports";
+// Global route middleware — protects /admin/* routes (except /admin/login).
+// Optimization: caches verified auth state for 60s during client-side tab
+// switching so navigating between admin pages does not incur a blocking
+// serial /api/admin/check-session RTT on every click. SSR / initial page loads
+// always verify server-side, and every /api/admin/* endpoint enforces requireAuth().
+import { defineNuxtRouteMiddleware, navigateTo, useRequestFetch, useState } from "#imports";
+
+const CLIENT_AUTH_CACHE_MS = 60_000;
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  if (!to.path.startsWith("/admin")) return;
-  if (to.path === "/admin/login") return;
+  const normalized = to.path.replace(/\/+$/, "") || "/";
+  if (!normalized.startsWith("/admin")) return;
+  if (normalized === "/admin/login") return;
+
+  const authState = useState<{ ok: boolean; checkedAt: number }>("admin:auth", () => ({
+    ok: false,
+    checkedAt: 0,
+  }));
+
+  // On client-side navigation, trust recent verification within 60s window.
+  if (import.meta.client && authState.value.ok && Date.now() - authState.value.checkedAt < CLIENT_AUTH_CACHE_MS) {
+    return;
+  }
 
   try {
     const fetchWithCookies = useRequestFetch();
@@ -25,9 +29,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
       credentials: "include",
     });
     if (!res?.isAdmin) {
+      authState.value = { ok: false, checkedAt: 0 };
       return navigateTo("/admin/login");
     }
+    authState.value = { ok: true, checkedAt: Date.now() };
   } catch {
+    authState.value = { ok: false, checkedAt: 0 };
     return navigateTo("/admin/login");
   }
 });

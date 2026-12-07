@@ -33,18 +33,28 @@ function makePool(): pg.Pool {
   if (!url) {
     throw new Error(
       "NUXT_DATABASE_URL is not set. " +
-        "Set it in .env to your Supabase Transaction pooler URL (port 6543)."
+        "Set it in .env to your Neon/Postgres pooled connection URL."
     );
   }
-  return new Pool({
+  const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
+  const pool = new Pool({
     connectionString: url,
-    max: 1, // see file header for rationale
+    // Neon PgBouncer pooler supports high concurrency; max=4 lets Promise.all()
+    // execute truly in parallel per serverless instance without exhausting limits.
+    max: 4,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
-    // Supabase pooler requires SSL. rejectUnauthorized:false accepts the
-    // Supabase cert without needing the cert chain shipped with Node.
-    ssl: { rejectUnauthorized: false },
+    query_timeout: 8_000,
+    allowExitOnIdle: true,
+    // Verify server TLS cert on remote Postgres (Neon/Supabase ship valid CA certs).
+    ssl: isLocal ? false : true,
   });
+  // Prevent unhandled 'error' events from crashing serverless functions when
+  // Neon auto-suspend drops idle connections.
+  pool.on("error", (err) => {
+    console.error("[pg pool error]", err.message);
+  });
+  return pool;
 }
 
 export function getPool(): pg.Pool {
@@ -96,16 +106,28 @@ export async function returningId<T extends { id: number }>(
   return Number(result.rows[0]?.id ?? 0);
 }
 
-// Transaction helper — runs a function inside BEGIN/COMMIT. Used for batched
-// updates (e.g. lomba_kategori write, finalis reset).
-export async function tx<T>(fn: (q: { query: typeof all } & {
+export type TxClient = {
+  query: <U = DbRow>(sql: string, ...args: DbValue[]) => Promise<U[]>;
   one: <U = DbRow>(sql: string, ...args: DbValue[]) => Promise<U | undefined>;
-}) => Promise<T>): Promise<T> {
+  run: (sql: string, ...args: DbValue[]) => Promise<{ lastInsertRowid: number; changes: number }>;
+};
+
+export type TxOptions = {
+  isolation?: "REPEATABLE READ";
+  readOnly?: boolean;
+};
+
+// Transaction helper — runs a function inside BEGIN/COMMIT with automatic ROLLBACK.
+export async function tx<T>(fn: (q: TxClient) => Promise<T>, opts?: TxOptions): Promise<T> {
   const pool = getPool();
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
-    const wrapper = {
+    const beginParts = ["BEGIN"];
+    if (opts?.isolation) beginParts.push(`ISOLATION LEVEL ${opts.isolation}`);
+    if (opts?.readOnly) beginParts.push("READ ONLY");
+    await client.query(beginParts.join(" "));
+
+    const wrapper: TxClient = {
       query: async <U = DbRow>(sql: string, ...args: DbValue[]): Promise<U[]> => {
         const r = await client.query(sql, args);
         return (r.rows ?? []) as U[];
@@ -113,6 +135,16 @@ export async function tx<T>(fn: (q: { query: typeof all } & {
       one: async <U = DbRow>(sql: string, ...args: DbValue[]): Promise<U | undefined> => {
         const r = await client.query(sql, args);
         return r.rows?.[0] as U | undefined;
+      },
+      run: async (sql: string, ...args: DbValue[]) => {
+        const r = await client.query(sql, args);
+        return {
+          lastInsertRowid:
+            r.rows && r.rows[0] && typeof (r.rows[0] as DbRow).id === "number"
+              ? ((r.rows[0] as DbRow).id as number)
+              : 0,
+          changes: r.rowCount ?? 0,
+        };
       },
     };
     const result = await fn(wrapper);

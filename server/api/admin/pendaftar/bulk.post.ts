@@ -1,8 +1,8 @@
 import { defineEventHandler, readBody, createError } from "h3";
-// POST /api/admin/pendaftar/bulk — bulk approve/reject/delete
+// POST /api/admin/pendaftar/bulk — single-query bulk approve/reject/delete
 import { z } from "zod";
 import { requireAuth } from "~~/server/utils/auth";
-import { updatePendaftar, deletePendaftar } from "~~/server/utils/db/pendaftar";
+import { bulkDeletePendaftar, bulkUpdatePendaftarStatus } from "~~/server/utils/db/pendaftar";
 
 const schema = z.discriminatedUnion("action", [
   z.object({
@@ -28,17 +28,19 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message || "Input tidak valid" });
   }
   const { action, ids } = parsed.data;
-  for (const id of ids) {
-    if (action === "approve") {
-      await updatePendaftar(id, { status: "disetujui" });
-    } else if (action === "reject") {
-      await updatePendaftar(id, {
-        status: "ditolak",
-        alasanTolak: parsed.data.alasanTolak ?? null,
-      });
-    } else {
-      await deletePendaftar(id);
-    }
+  const uniqueIds = Array.from(new Set(ids));
+
+  let affected = 0;
+  if (action === "approve") {
+    affected = await bulkUpdatePendaftarStatus(uniqueIds, "disetujui");
+  } else if (action === "reject") {
+    affected = await bulkUpdatePendaftarStatus(
+      uniqueIds,
+      "ditolak",
+      parsed.data.alasanTolak ?? null
+    );
+  } else {
+    affected = await bulkDeletePendaftar(uniqueIds);
   }
-  return { ok: true, count: ids.length };
+  return { ok: true, count: affected };
 });

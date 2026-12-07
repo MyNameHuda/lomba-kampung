@@ -8,6 +8,7 @@ const props = defineProps<{
   editing: any | null;
   kats: any[];
   nextUrutan: number;
+  saving?: boolean;
 }>();
 const emit = defineEmits<{
   (e: "close"): void;
@@ -44,9 +45,14 @@ const jadwalByKategori = ref<Record<string, any>>(
       .map(([k, v]) => [k, { kategoriId: k, tanggal: (v as any).tanggal ?? null, jam: (v as any).jam ?? null }])
   )
 );
-const saving = ref(false);
 const err = ref("");
 const namaInputRef = ref<HTMLInputElement | null>(null);
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" && !props.saving) emit("close");
+}
+onMounted(() => window.addEventListener("keydown", onKeydown));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 const groups = computed(() => {
   const seen = new Map<string, { publicName: string; katIds: string[]; sampleKat?: any }>();
@@ -80,7 +86,25 @@ function toggleKat(id: string) {
     jadwalByKategori.value = restJ;
   } else {
     kategoriEligible.value = [...kategoriEligible.value, id];
-    pjByKategori.value = { ...pjByKategori.value, [id]: [{ nama: "", kontak: null }] };
+    // Keep collapsed sibling categories (k_anak_l <-> k_anak_p) in sync so
+    // enabling the second half inherits existing PJ + jadwal instead of hiding empty PJs.
+    const siblingId = id === "k_anak_l" ? "k_anak_p" : id === "k_anak_p" ? "k_anak_l" : null;
+    const siblingPjs = siblingId && kategoriEligible.value.includes(siblingId)
+      ? pjByKategori.value[siblingId]
+      : null;
+    pjByKategori.value = {
+      ...pjByKategori.value,
+      [id]: siblingPjs && siblingPjs.length > 0
+        ? siblingPjs.map((p: any) => ({ nama: p.nama, kontak: p.kontak }))
+        : [{ nama: "", kontak: null }],
+    };
+    if (siblingId && jadwalByKategori.value[siblingId]) {
+      const sj = jadwalByKategori.value[siblingId];
+      jadwalByKategori.value = {
+        ...jadwalByKategori.value,
+        [id]: { kategoriId: id, tanggal: sj.tanggal, jam: sj.jam },
+      };
+    }
   }
 }
 
@@ -110,7 +134,7 @@ function setPjForGroup(katIds: string[], index: number, field: "nama" | "kontak"
     const list = next[katId] || [];
     next[katId] = list.map((p: any, i: number) =>
       i === index
-        ? { nama: field === "nama" ? value : p.nama, kontak: field === "kontak" ? (value.trim() || null) : p.kontak }
+        ? { nama: field === "nama" ? value : p.nama, kontak: field === "kontak" ? (value || null) : p.kontak }
         : p
     );
   }
@@ -141,7 +165,8 @@ function formatRange(min: number, max: number): string {
   return `${min}–${max} tahun`;
 }
 
-async function submit() {
+function submit() {
+  if (props.saving) return;
   err.value = "";
   if (!nama.value.trim()) {
     err.value = "Nama lomba wajib diisi";
@@ -166,39 +191,36 @@ async function submit() {
       }
     }
   }
-  saving.value = true;
-  try {
-    const pjList: any[] = [];
-    for (const katId of kategoriEligible.value) {
-      for (const pj of pjByKategori.value[katId] || []) {
-        pjList.push({ kategoriId: katId, pjNama: pj.nama.trim(), pjKontak: pj.kontak || null });
-      }
+  const pjList: any[] = [];
+  for (const katId of kategoriEligible.value) {
+    for (const pj of pjByKategori.value[katId] || []) {
+      pjList.push({
+        kategoriId: katId,
+        pjNama: pj.nama.trim(),
+        pjKontak: typeof pj.kontak === "string" ? (pj.kontak.trim() || null) : null,
+      });
     }
-    const jadwalList: any[] = [];
-    for (const katId of kategoriEligible.value) {
-      const j = jadwalByKategori.value[katId];
-      if (j && (j.tanggal !== null || j.jam !== null)) jadwalList.push(j);
-    }
-    emit("save", {
-      id: props.editing?.id,
-      nama: nama.value.trim(),
-      emoji: emoji.value,
-      deskripsi: deskripsi.value.trim() || null,
-      syarat: syarat.value.split("\n").map((s: string) => s.trim()).filter(Boolean),
-      kategoriEligible: kategoriEligible.value,
-      pjList,
-      jadwalList,
-      status: status.value,
-      urutan: urutan.value,
-      // Send default 5 to satisfy DB NOT NULL constraint; finalis is no longer
-      // user-controlled (see NOTE near finalisCount ref above).
-      finalisCount: 5,
-      pendaftaranDibuka: pendaftaranDibuka.value,
-      faseEnabled: faseEnabled.value,
-    });
-  } finally {
-    saving.value = false;
   }
+  const jadwalList: any[] = [];
+  for (const katId of kategoriEligible.value) {
+    const j = jadwalByKategori.value[katId];
+    if (j && (j.tanggal !== null || j.jam !== null)) jadwalList.push(j);
+  }
+  emit("save", {
+    id: props.editing?.id,
+    nama: nama.value.trim(),
+    emoji: emoji.value,
+    deskripsi: deskripsi.value.trim() || null,
+    syarat: syarat.value.split("\n").map((s: string) => s.trim()).filter(Boolean),
+    kategoriEligible: kategoriEligible.value,
+    pjList,
+    jadwalList,
+    status: status.value,
+    urutan: urutan.value,
+    finalisCount: 5,
+    pendaftaranDibuka: pendaftaranDibuka.value,
+    faseEnabled: faseEnabled.value,
+  });
 }
 
 // Status options as visual cards (icon + label + description)
@@ -211,7 +233,12 @@ const statusOptions = [
 
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" @click="emit('close')">
+    <div
+      class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      @click="!saving && emit('close')"
+    >
       <div
         class="bg-white rounded-2xl max-w-[640px] w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl"
         @click.stop

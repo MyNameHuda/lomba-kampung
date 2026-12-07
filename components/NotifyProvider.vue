@@ -16,32 +16,49 @@ const VARIANT_STYLE: Record<string, { bg: string; text: string; icon: string; bo
 
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
+function dismissToast(id: number) {
+  const timer = toastTimers.get(id);
+  if (timer) {
+    clearTimeout(timer);
+    toastTimers.delete(id);
+  }
+  removeToast(id);
+}
+
 watch(toasts, (curr) => {
-  // Auto-remove toasts after 4s
+  const activeIds = new Set(curr.map((t) => t.id));
+  // Clean timers for any manually removed toasts
+  for (const [id, timer] of toastTimers.entries()) {
+    if (!activeIds.has(id)) {
+      clearTimeout(timer);
+      toastTimers.delete(id);
+    }
+  }
+  // Auto-remove new toasts after 4s
   for (const t of curr) {
     if (!toastTimers.has(t.id)) {
       const timer = setTimeout(() => {
-        removeToast(t.id);
         toastTimers.delete(t.id);
+        removeToast(t.id);
       }, 4000);
       toastTimers.set(t.id, timer);
     }
   }
-}, { deep: true });
-
-onBeforeUnmount(() => {
-  for (const timer of toastTimers.values()) clearTimeout(timer);
-  toastTimers.clear();
 });
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape" && confirmState.value) resolveConfirm(false);
 }
 
-if (typeof window !== "undefined") {
+onMounted(() => {
   window.addEventListener("keydown", onKeydown);
-  onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
-}
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKeydown);
+  for (const timer of toastTimers.values()) clearTimeout(timer);
+  toastTimers.clear();
+});
 </script>
 
 <template>
@@ -64,7 +81,7 @@ if (typeof window !== "undefined") {
           type="button"
           :aria-label="'Tutup'"
           class="notify-toast-close"
-          @click="removeToast(t.id)"
+          @click="dismissToast(t.id)"
         >
           <i class="fas fa-xmark text-xs" />
         </button>

@@ -1,10 +1,10 @@
 // GET /api/admin/lomba
-// ?withCounts=1 → also returns per-lomba pendaftar count + juara summary (for the CRUD list page)
+// ?withCounts=1 → also returns per-lomba pendaftar count + juara summary + kategori
 import { defineEventHandler, getQuery } from "h3";
 import { requireAuth } from "~~/server/utils/auth";
 import { getLomba } from "~~/server/utils/db/lomba";
 import {
-  countPendaftarByLombaBatch,
+  getPendaftarCountsByLombaAll,
   getJuaraSummaryBatch,
 } from "~~/server/utils/db/pendaftar";
 import { getKategori } from "~~/server/utils/db/kategori";
@@ -13,28 +13,23 @@ export default defineEventHandler(async (event) => {
   await requireAuth(event);
   const q = getQuery(event);
   const withCounts = q.withCounts === "1" || q.withCounts === "true";
-  const lomba = await getLomba(true);
-  if (!withCounts) return { lomba };
+  if (!withCounts) {
+    const lomba = await getLomba(true);
+    return { lomba };
+  }
 
-  // Two batched queries in parallel:
-  // - 1 COUNT(*) per lomba for "disetujui" peserta (was: N queries via Promise.all)
-  // - 1 GROUP BY (lomba, kategori, juara_rank) for juara summary (was: 1+N*3
-  //   queries, each going through getJuaraReadiness which itself re-fetched
-  //   the lomba by id)
-  // The old version also called getPendaftar() (full table fetch) without
-  // ever using the result — that was pure waste and is now removed.
-  const [counts, juaraSummary, kats] = await Promise.all([
-    countPendaftarByLombaBatch(
-      lomba.map((l) => l.id),
-      "disetujui"
-    ),
-    getJuaraSummaryBatch(lomba),
+  // Parallel wave: fetch lomba, kategori, and per-lomba counts simultaneously.
+  const [lomba, kats, countsData] = await Promise.all([
+    getLomba(true),
     getKategori(),
+    getPendaftarCountsByLombaAll(),
   ]);
+  const juaraSummary = await getJuaraSummaryBatch(lomba);
 
-  // Convert Map<id, number> → Record<id, number> for JSON serialization
   const countsRecord: Record<number, number> = {};
-  for (const [id, c] of counts) countsRecord[id] = c;
+  for (const l of lomba) {
+    countsRecord[l.id] = countsData.byLomba.get(l.id)?.disetujui ?? 0;
+  }
 
   return {
     lomba,

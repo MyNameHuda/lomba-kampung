@@ -4,9 +4,9 @@
 // k_anak_l + k_anak_p into a single "Anak" option). Local state for rapid input.
 import AdminShell from "~/components/AdminShell.vue";
 import { useNotify } from "~/composables/useNotify";
-import { getInitials } from "~/utils/format";
+import { useExportPng } from "~/composables/useExportPng";
+import { formatAgeRange, formatTanggalCetak, getInitials } from "~/utils/format";
 import { SUMBER as SUMBER_CONST } from "~/utils/constants";
-import html2canvas from "html2canvas";
 
 useHead({ title: "Input Manual — Admin" });
 
@@ -16,7 +16,22 @@ const { data, refresh } = await useFetch<any>("/api/admin/input-manual-data", { 
 
 const lombaList = computed(() => data.value?.lombaList ?? []);
 const kats = computed(() => data.value?.kats ?? []);
-const pesertaByLomba = computed<Record<number, any[]>>(() => data.value?.pesertaByLomba ?? {});
+// Local reactive mirror of pesertaByLomba so adding/deleting participants
+// persists when switching between lomba and keeps accordion counts live.
+const pesertaByLomba = ref<Record<number, any[]>>({});
+watch(
+  () => data.value?.pesertaByLomba,
+  (val) => {
+    const next: Record<number, any[]> = {};
+    if (val) {
+      for (const [k, list] of Object.entries(val)) {
+        next[Number(k)] = Array.isArray(list) ? list.slice() : [];
+      }
+    }
+    pesertaByLomba.value = next;
+  },
+  { immediate: true }
+);
 const sourceByLomba = computed<Record<number, any[]>>(() => data.value?.sourceByLomba ?? {});
 
 const lombaId = ref<number | null>(null);
@@ -25,9 +40,13 @@ const expandedGroup = ref<string>("");
 const nama = ref("");
 const jenisKelamin = ref<"L" | "P">("L");
 const kategoriId = ref<string>("");
-const umur = ref<number | null>(null);
+const showAllList = ref(false);
+const umur = ref<number | string | null>(null);
 const submitting = ref(false);
-const pesertaList = ref<any[]>([]);
+const deletingId = ref<number | null>(null);
+const pesertaList = computed<any[]>(() =>
+  lombaId.value != null ? (pesertaByLomba.value[lombaId.value] ?? []) : []
+);
 const sortMode = ref<"nama" | "umur">("nama");
 
 const notify = useNotify();
@@ -56,11 +75,6 @@ interface KatGroup {
   // The actual kategori ids in this group. For collapsed "Anak" this is
   // [k_anak_l, k_anak_p]; for solo groups it's [that kat's id].
   katIds: string[];
-}
-
-function formatAgeRange(min: number, max: number): string {
-  if (max >= 999) return `${min}+ tahun`;
-  return `${min}–${max} tahun`;
 }
 
 // Visual palette: cycle through these colors per group in display order.
@@ -182,21 +196,24 @@ const skipUmur = computed(() => selectedKat.value?.autoAge ?? false);
 const useFieldInput = computed(
   () => !skipUmur.value && selectedKat.value?.inputMode === "field"
 );
-// Field-mode range validation
+// Field-mode range validation (also handles cleared input "" from v-model.number)
+const isUmurValidNumber = computed(
+  () => typeof umur.value === "number" && Number.isFinite(umur.value)
+);
 const umurError = computed(() => {
-  if (skipUmur.value || !selectedKat.value || umur.value === null) return "";
+  if (skipUmur.value || !selectedKat.value || !isUmurValidNumber.value) return "";
+  const val = umur.value as number;
   if (useFieldInput.value) {
-    if (umur.value < selectedKat.value.min) return `Minimal ${selectedKat.value.min} tahun`;
-    if (selectedKat.value.max < 999 && umur.value > selectedKat.value.max) return `Maksimal ${selectedKat.value.max} tahun`;
+    if (val < selectedKat.value.min) return `Minimal ${selectedKat.value.min} tahun`;
+    if (selectedKat.value.max < 999 && val > selectedKat.value.max) return `Maksimal ${selectedKat.value.max} tahun`;
   }
   return "";
 });
 const ageFieldRef = ref<HTMLInputElement | null>(null);
 
-// When lombaId changes, seed sub-kategori + umur and refresh the local
-// peserta list in one place. Two side-effects, one watcher — keeps the
-// form and list in lockstep with the picker.
+// When lombaId changes, seed sub-kategori + umur and reset list filter toggle.
 watch(() => lombaId.value, () => {
+  showAllList.value = false;
   const first = eligibleKats.value[0];
   if (first) {
     kategoriId.value = first.id;
@@ -205,7 +222,6 @@ watch(() => lombaId.value, () => {
     kategoriId.value = "";
     umur.value = null;
   }
-  pesertaList.value = (pesertaByLomba.value[lombaId.value!] || []).slice();
 }, { immediate: true });
 
 onMounted(() => {
@@ -246,6 +262,7 @@ function pickLomba(l: any, grpKey: string) {
 
 function selectKategori(id: string) {
   kategoriId.value = id;
+  showAllList.value = false;
   const k = eligibleKats.value.find((x: any) => x.id === id);
   if (k) umur.value = k.autoAge ? k.min : null;
   else umur.value = null;
@@ -255,6 +272,7 @@ function selectKategori(id: string) {
 // Capture the current peserta list (respecting active filter + sort) as a PNG
 // download. Same pattern as juara.vue: render a hidden printable card, capture
 // with html2canvas, trigger download. No new page navigation.
+const { downloadElementAsPng } = useExportPng();
 const isExporting = ref(false);
 const hiddenPrint = ref<HTMLElement | null>(null);
 const hiddenPrintData = ref<{
@@ -266,11 +284,10 @@ const hiddenPrintData = ref<{
   tanggalCetak: string;
 } | null>(null);
 
-const tanggalCetakStr = computed(() =>
-  new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date())
-);
+const tanggalCetakStr = computed(() => formatTanggalCetak());
 
 async function exportImage() {
+  if (isExporting.value) return;
   if (sortedPeserta.value.length === 0) {
     notify.warning("Tidak ada peserta untuk di-export");
     return;
@@ -288,23 +305,11 @@ async function exportImage() {
     };
     await nextTick();
     if (!hiddenPrint.value) throw new Error("Print area not ready");
-    const canvas = await html2canvas(hiddenPrint.value, {
-      backgroundColor: "#FFFFFF",
-      scale: 2,
-      useCORS: true,
-      logging: false,
-    });
-    const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("Gagal render canvas");
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
     const safeNama = (currentLomba?.nama || "lomba").replace(/[^a-zA-Z0-9-_]+/g, "-");
-    a.href = url;
-    a.download = `peserta-${safeNama}-${new Date().toISOString().slice(0, 10)}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    await downloadElementAsPng(
+      hiddenPrint.value,
+      `peserta-${safeNama}-${new Date().toISOString().slice(0, 10)}.png`
+    );
     notify.success("Gambar berhasil di-download");
   } catch (e: any) {
     notify.error(e?.message || "Gagal download gambar");
@@ -328,7 +333,7 @@ const eligibleAges = computed(() => {
 // (e.g. Remaja, Ibu-Ibu) already encode gender in the kategoriId, so the
 // filter is just a kategoriId match. When no sub-kat is picked yet, show all.
 const filteredPesertaList = computed(() => {
-  if (!kategoriId.value) return pesertaList.value;
+  if (showAllList.value || !kategoriId.value) return pesertaList.value;
   if (kategoriId.value === VIRTUAL_ANAK_ID) {
     // For virtual "Anak", the gender radio maps 1:1 to a real kategoriId.
     // Use that exact id to filter — don't rely on jenisKelamin alone,
@@ -343,7 +348,7 @@ const filteredPesertaList = computed(() => {
 // Human-readable label for the active filter, used in the list header
 // so the admin sees at a glance why the list is narrower than the total.
 const filterLabel = computed(() => {
-  if (!kategoriId.value) return null;
+  if (showAllList.value || !kategoriId.value) return null;
   const k = eligibleKats.value.find((x: any) => x.id === kategoriId.value);
   const baseName = k?.nama ?? "—";
   if (kategoriId.value === VIRTUAL_ANAK_ID) {
@@ -364,11 +369,14 @@ const sortedPeserta = computed(() => {
 
 async function submit(e: Event) {
   e.preventDefault();
-  if (!nama.value.trim() || !lombaId.value || !kategoriId.value || (!skipUmur.value && !umur.value) || umurError.value) {
+  if (submitting.value) return;
+  if (!nama.value.trim() || !lombaId.value || !kategoriId.value || (!skipUmur.value && !isUmurValidNumber.value) || umurError.value) {
     notify.warning("Semua field wajib diisi");
     return;
   }
   submitting.value = true;
+  const targetLombaId = lombaId.value;
+  const finalUmur = skipUmur.value ? (selectedKat.value?.min ?? 0) : (umur.value as number);
   try {
     const realKategoriId = kategoriId.value === VIRTUAL_ANAK_ID
       ? (jenisKelamin.value === "L" ? "k_anak_l" : "k_anak_p")
@@ -379,8 +387,8 @@ async function submit(e: Event) {
         nama: nama.value.trim(),
         jenisKelamin: jenisKelamin.value,
         kategoriId: realKategoriId,
-        umur: umur.value ?? selectedKat.value?.min ?? 0,
-        lombaId: lombaId.value,
+        umur: finalUmur,
+        lombaId: targetLombaId,
         hadir: true,
       },
       credentials: "include",
@@ -388,14 +396,18 @@ async function submit(e: Event) {
     notify.success(`Berhasil! Nomor: ${res.nomor}`);
     const newP = {
       id: res.id, nomor: res.nomor, nama: nama.value.trim(),
-      umur: umur.value ?? selectedKat.value?.min ?? 0,
+      umur: finalUmur,
       jenisKelamin: jenisKelamin.value,
       kategoriId: realKategoriId,
       kategori: kats.value.find((k: any) => k.id === realKategoriId)?.nama ?? realKategoriId,
       hadir: true, sumber: "manual",
       createdAt: Math.floor(Date.now() / 1000),
     };
-    pesertaList.value = [...pesertaList.value, newP];
+    const existing = pesertaByLomba.value[targetLombaId] ?? [];
+    pesertaByLomba.value = {
+      ...pesertaByLomba.value,
+      [targetLombaId]: [...existing, newP],
+    };
     nama.value = "";
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string } };
@@ -406,14 +418,23 @@ async function submit(e: Event) {
 }
 
 async function deleteP(p: any) {
+  if (deletingId.value === p.id || lombaId.value == null) return;
   const ok = await notify.confirm({ title: "Hapus Peserta", message: `Hapus ${p.nama} (${p.nomor})?`, variant: "danger", confirmText: "Hapus" });
   if (!ok) return;
+  deletingId.value = p.id;
+  const targetLombaId = lombaId.value;
   try {
     await $fetch(`/api/admin/pendaftar/${p.id}`, { method: "DELETE", credentials: "include" });
-    pesertaList.value = pesertaList.value.filter((x) => x.id !== p.id);
+    const existing = pesertaByLomba.value[targetLombaId] ?? [];
+    pesertaByLomba.value = {
+      ...pesertaByLomba.value,
+      [targetLombaId]: existing.filter((x) => x.id !== p.id),
+    };
     notify.success("Peserta dihapus");
   } catch {
     notify.error("Gagal hapus");
+  } finally {
+    deletingId.value = null;
   }
 }
 
@@ -446,7 +467,7 @@ function openCopyPicker() {
 }
 
 async function runCopy() {
-  if (!copySource.value || !selectedLomba.value) return;
+  if (copying.value || !copySource.value || !selectedLomba.value) return;
   copying.value = true;
   try {
     const res = await $fetch<any>(`/api/admin/lomba/${selectedLomba.value.id}/copy-from`, {
@@ -457,7 +478,6 @@ async function runCopy() {
     notify.success(`${res.copied} disalin · ${res.skippedDuplicate} duplikat · ${res.skippedKategori} kategori skip`);
     copySource.value = null;
     await refresh();
-    pesertaList.value = (pesertaByLomba.value[lombaId.value!] || []).slice();
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string } };
     notify.error(err.data?.statusMessage || "Gagal menyalin");
@@ -661,10 +681,8 @@ async function runCopy() {
                     <div class="my-auto pr-3 flex items-center" aria-hidden="true">
                       <i
                         :class="[
-                          'fas text-[#6B7280] text-[11px] transition-transform duration-200',
-                          expandedGroup === grp.key
-                            ? 'fa-chevron-up rotate-180'
-                            : 'fa-chevron-down',
+                          'fas fa-chevron-down text-[#6B7280] text-[11px] transition-transform duration-200',
+                          expandedGroup === grp.key ? 'rotate-180' : '',
                         ]"
                       />
                     </div>
@@ -824,8 +842,8 @@ async function runCopy() {
                   type="number"
                   inputmode="numeric"
                   :min="selectedKat?.min"
-                  :max="selectedKat?.max < 999 ? selectedKat?.max : undefined"
-                  :placeholder="`${selectedKat?.min}–${selectedKat?.max < 999 ? selectedKat?.max : '∞'} tahun`"
+                  :max="selectedKat && selectedKat.max < 999 ? selectedKat.max : undefined"
+                  :placeholder="selectedKat ? `${selectedKat.min}–${selectedKat.max < 999 ? selectedKat.max : '∞'} tahun` : ''"
                   :aria-invalid="!!umurError"
                   class="input text-center text-lg font-bold"
                   :class="umurError ? 'input-error' : ''"
@@ -961,9 +979,15 @@ async function runCopy() {
               type="button"
               class="text-primary hover:text-primary-dark text-[12px] flex items-center gap-1"
               title="Lihat semua peserta"
-              @click="kategoriId = ''"
+              @click="showAllList = true"
             >
               <i class="fas fa-xmark" /> Lihat semua
+            </button>
+          </div>
+          <div v-else-if="showAllList && kategoriId" class="flex items-center justify-between gap-2 mb-3 -mt-1 text-[11px] text-[#6B7280]">
+            <span>Menampilkan semua peserta lomba ini</span>
+            <button type="button" class="text-primary font-semibold hover:underline" @click="showAllList = false">
+              Filter sesuai form
             </button>
           </div>
           <p v-else class="text-[11px] text-[#6B7280] mb-3 -mt-1">
@@ -988,14 +1012,14 @@ async function runCopy() {
                   <div class="text-[11px] text-[#6B7280] font-mono">{{ p.umur }} th · {{ p.jenisKelamin === "L" ? "L" : "P" }}</div>
                 </div>
                 <div class="pc-actions">
-                  <button class="icon-action reject" title="Hapus" @click="deleteP(p)">
-                    <i class="fas fa-trash" />
+                  <button class="icon-action reject" title="Hapus" :disabled="deletingId === p.id" @click="deleteP(p)">
+                    <i :class="['fas', deletingId === p.id ? 'fa-spinner fa-spin' : 'fa-trash']" />
                   </button>
                 </div>
               </div>
               <div class="pc-meta">
                 <span class="pc-meta-item"><i class="fas fa-tag" /> {{ p.kategori }}</span>
-                <span class="pc-meta-item"><i :class="['fas', SUMBER_CONST[p.sumber as 'publik' | 'manual']?.icon || 'fas fa-user']" /> {{ p.sumber }}</span>
+                <span class="pc-meta-item"><i :class="SUMBER_CONST[p.sumber as 'publik' | 'manual']?.icon || 'fas fa-user'" /> {{ p.sumber }}</span>
               </div>
             </div>
           </div>

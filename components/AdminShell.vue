@@ -27,8 +27,23 @@ const NAV = [
   { href: "/admin/pengaturan", icon: "fa-gear", label: "Pengaturan" },
 ];
 
+const loggingOut = ref(false);
 async function doLogout() {
-  await fetch("/api/admin/logout", { method: "POST" });
+  if (loggingOut.value) return;
+  loggingOut.value = true;
+  try {
+    await $fetch("/api/admin/logout", { method: "POST", credentials: "include" });
+  } catch {
+    // Still clear client cache and redirect to login
+  } finally {
+    const authState = useState<{ ok: boolean; checkedAt: number }>("admin:auth", () => ({
+      ok: false,
+      checkedAt: 0,
+    }));
+    authState.value = { ok: false, checkedAt: 0 };
+    clearNuxtData();
+    loggingOut.value = false;
+  }
   await navigateTo("/admin/login");
 }
 </script>

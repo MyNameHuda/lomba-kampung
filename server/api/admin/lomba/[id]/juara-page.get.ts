@@ -1,46 +1,73 @@
-// GET /api/admin/lomba/[id]/juara-page — juara picker page data
+// GET /api/admin/lomba/[id]/juara-page — juara picker page data.
+// Single parallel wave (lomba + kategori + approved pendaftar); derives
+// readiness, kualStatus, and semiStatus 100% in memory (eliminates ~15+ N+1 queries).
 import { defineEventHandler, getRouterParam, createError } from "h3";
 import { requireAuth } from "~~/server/utils/auth";
-import { getLombaById, getJuaraReadiness } from "~~/server/utils/db/lomba";
+import { parsePositiveInt } from "~~/server/utils/validation";
+import { computeJuaraReadinessFromRows, getLombaById } from "~~/server/utils/db/lomba";
 import { getKategori } from "~~/server/utils/db/kategori";
-import { getPendaftarByLomba, getKualifikasiStatusByKategori, getSemiFinalStatusByKategori, getJuaraByLomba } from "~~/server/utils/db/pendaftar";
+import { getPendaftarByLomba } from "~~/server/utils/db/pendaftar";
+import type { Pendaftar } from "~~/server/utils/db/types";
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event);
-  const id = Number(getRouterParam(event, "id"));
-  if (!Number.isFinite(id) || id <= 0) {
-    throw createError({ statusCode: 400, statusMessage: "id tidak valid" });
-  }
-  const lomba = await getLombaById(id);
-  if (!lomba) throw createError({ statusCode: 404, statusMessage: "Lomba tidak ditemukan" });
+  const id = parsePositiveInt(getRouterParam(event, "id"), "lombaId");
 
-  const [kats, allPendaftar, juaraMap, readiness] = await Promise.all([
+  const [lomba, kats, allPendaftar] = await Promise.all([
+    getLombaById(id),
     getKategori(),
     getPendaftarByLomba(id, "disetujui"),
-    getJuaraByLomba(id),
-    getJuaraReadiness(id),
   ]);
-  const katMap = new Map(kats.map((k) => [k.id, k]));
-  const eligibleKategori = lomba.kategoriEligible;
+  if (!lomba) {
+    throw createError({ statusCode: 404, statusMessage: "Lomba tidak ditemukan" });
+  }
 
-  // Build sections with kual + semi status + per-pendaftar
-  const sections = await Promise.all(eligibleKategori.map(async (kid) => {
+  const katMap = new Map(kats.map((k) => [k.id, k]));
+  const eligibleKategori = Array.isArray(lomba.kategoriEligible) ? lomba.kategoriEligible : [];
+  const readiness = computeJuaraReadinessFromRows(eligibleKategori, allPendaftar);
+
+  // Single O(P) pass to group approved participants by kategoriId
+  const byKat = new Map<string, Pendaftar[]>();
+  for (const p of allPendaftar) {
+    let list = byKat.get(p.kategoriId);
+    if (!list) { list = []; byKat.set(p.kategoriId, list); }
+    list.push(p);
+  }
+
+  const sections = eligibleKategori.map((kid) => {
     const k = katMap.get(kid);
-    const pendaftar = allPendaftar
-      .filter((p) => p.kategoriId === kid)
+    const rows = byKat.get(kid) ?? [];
+
+    let kualLolos = 0, kualGugur = 0, kualPending = 0;
+    let semiLolos = 0, semiGugur = 0, semiPending = 0, semiTotal = 0;
+
+    const pendaftar = rows
       .map((p) => {
-        const juaraEntry = juaraMap[kid]?.find((j) => j.pendaftarId === p.id);
+        if (p.isFinalist === 1) {
+          kualLolos++;
+          semiTotal++;
+          if (p.isSemiFinalist === 1) semiLolos++;
+          else if (p.isSemiFinalist === 0) semiGugur++;
+          else semiPending++;
+        } else if (p.isFinalist === 0) {
+          kualGugur++;
+        } else {
+          kualPending++;
+        }
         return {
-          id: p.id, nomor: p.nomor, nama: p.nama, umur: p.umur,
+          id: p.id,
+          nomor: p.nomor,
+          nama: p.nama,
+          umur: p.umur,
           jenisKelamin: p.jenisKelamin as "L" | "P",
           isFinalist: p.isFinalist,
           isSemiFinalist: p.isSemiFinalist,
-          juaraRank: (juaraEntry?.juaraRank ?? null) as 1 | 2 | 3 | null,
+          juaraRank: p.juaraRank,
         };
       })
       .sort((a, b) => a.umur - b.umur || a.nomor.localeCompare(b.nomor));
-    const kualStatus = await getKualifikasiStatusByKategori(id, kid);
-    const semiStatus = await getSemiFinalStatusByKategori(id, kid);
+
+    const kualTotal = rows.length;
     return {
       kategoriId: kid,
       kategoriNama: k?.nama || kid,
@@ -48,18 +75,36 @@ export default defineEventHandler(async (event) => {
       kategoriColorBg: k?.colorBg || "#F9FAFB",
       kategoriColorText: k?.colorText || "#1F2937",
       kategoriColorBorder: k?.colorBorder || "#E5E7EB",
-      ageRange: k ? `${k.min}–${k.max === 999 ? k.min + "+" : k.max} tahun` : "",
+      ageRange: k ? (k.max >= 999 ? `${k.min}+ tahun` : `${k.min}–${k.max} tahun`) : "",
       pendaftar,
-      kualStatus: { lolos: kualStatus.lolos, gugur: kualStatus.gugur, pending: kualStatus.pending, total: kualStatus.total, readyToTutup: kualStatus.readyToTutup },
+      kualStatus: {
+        lolos: kualLolos,
+        gugur: kualGugur,
+        pending: kualPending,
+        total: kualTotal,
+        readyToTutup: kualTotal > 0 && kualPending === 0,
+      },
       tutupAt: lomba.kategoriTutupAt?.kual?.[kid] ?? null,
-      semiStatus: { lolos: semiStatus.lolos, gugur: semiStatus.gugur, pending: semiStatus.pending, total: semiStatus.total, readyToTutup: semiStatus.readyToTutup },
+      semiStatus: {
+        lolos: semiLolos,
+        gugur: semiGugur,
+        pending: semiPending,
+        total: semiTotal,
+        readyToTutup: semiTotal > 0 && semiPending === 0,
+      },
       semiTutupAt: lomba.kategoriTutupAt?.semi?.[kid] ?? null,
     };
-  }));
+  });
 
   return {
-    lomba: { id: lomba.id, nama: lomba.nama, emoji: lomba.emoji, status: lomba.status, faseEnabled: lomba.faseEnabled },
+    lomba: {
+      id: lomba.id,
+      nama: lomba.nama,
+      emoji: lomba.emoji,
+      status: lomba.status,
+      faseEnabled: lomba.faseEnabled,
+    },
     sections,
-    readiness: { allReady: readiness.allReady, missingKategori: readiness.missingKategori, perKategori: readiness.perKategori },
+    readiness,
   };
 });

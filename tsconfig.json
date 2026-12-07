@@ -4,6 +4,5 @@
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "forceConsistentCasingInFileNames": true
-  },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.vue"]
+  }
 }

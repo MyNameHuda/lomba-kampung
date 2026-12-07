@@ -17,11 +17,12 @@ export default defineNuxtConfig({
   // Re-enable temporarily for debugging: devtools: { enabled: true }
   devtools: { enabled: false },
 
-  // Tailwind module
+  // Tailwind module — point directly at ~/assets/css/main.css so @nuxtjs/tailwindcss
+  // does not inject a second virtual default Tailwind stylesheet.
   modules: ["@nuxtjs/tailwindcss"],
-
-  // CSS entry — matches Next's app/globals.css
-  css: ["~/assets/css/main.css"],
+  tailwindcss: {
+    cssPath: "~/assets/css/main.css",
+  },
 
   // App-level metadata
   app: {
@@ -36,21 +37,10 @@ export default defineNuxtConfig({
       link: [
         { rel: "icon", type: "image/webp", href: "/logo.webp" },
         { rel: "apple-touch-icon", href: "/logo.webp" },
+        { rel: "preconnect", href: "https://cdnjs.cloudflare.com", crossorigin: "" },
         {
           rel: "stylesheet",
           href: "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css",
-        },
-        // Preconnect ke Neon DB pooler — browser mulai TCP/TLS handshake
-        // sebelum page selesai load. Saves ~50-150ms RTT untuk first request
-        // ke DB. Penting karena free-tier Neon bisa 1-2s cold start.
-        {
-          rel: "preconnect",
-          href: "https://ep-misty-dawn-azpaztun-pooler.c-3.ap-southeast-1.aws.neon.tech",
-          crossorigin: "",
-        },
-        {
-          rel: "dns-prefetch",
-          href: "https://ep-misty-dawn-azpaztun-pooler.c-3.ap-southeast-1.aws.neon.tech",
         },
       ],
     },

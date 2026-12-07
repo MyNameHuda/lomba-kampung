@@ -181,13 +181,12 @@ function statusClass(status: string): string {
 
     <!-- Lomba grid (3-col on xl screens) -->
     <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-      <NuxtLink
+      <div
         v-for="l in visibleItems"
         :key="l.id"
-        :to="`/admin/peserta/${l.id}`"
-        class="bg-white border border-[#E5E7EB] rounded-xl p-4 hover:border-primary hover:shadow-md transition-all no-underline text-inherit block"
+        class="bg-white border border-[#E5E7EB] rounded-xl p-4 hover:border-primary hover:shadow-md transition-all"
       >
-        <div class="flex items-center gap-3 mb-3">
+        <NuxtLink :to="`/admin/peserta/${l.id}`" class="flex items-center gap-3 mb-3 no-underline text-inherit">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-accent text-white flex items-center justify-center text-2xl flex-shrink-0 shadow-sm">
             {{ l.emoji }}
           </div>
@@ -197,26 +196,25 @@ function statusClass(status: string): string {
               <i class="fas fa-circle" style="font-size: 6px" /> {{ l.status }}
             </span>
           </div>
-        </div>
+        </NuxtLink>
         <div class="flex items-center gap-2 text-[12px] text-[#374151] flex-wrap">
           <!-- Disetujui count — primary metric -->
-          <div v-if="l.count > 0" class="inline-flex items-center gap-1.5">
+          <NuxtLink v-if="l.count > 0" :to="`/admin/peserta/${l.id}`" class="inline-flex items-center gap-1.5 no-underline text-inherit">
             <i class="fas fa-users text-[#6B7280]" />
             <span><strong class="text-[#1F2937]">{{ l.count }}</strong> peserta</span>
-          </div>
+          </NuxtLink>
 
-          <!-- Pending indicator (visual cue, clickable separately to /admin/approval) -->
-          <button
+          <!-- Pending indicator (sibling link — valid HTML5, no button nested in anchor) -->
+          <NuxtLink
             v-if="l.pending > 0"
-            type="button"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold hover:bg-amber-200 transition-colors border-0 cursor-pointer"
+            to="/admin/approval"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold hover:bg-amber-200 transition-colors no-underline"
             :title="`${l.pending} peserta menunggu approval`"
             :aria-label="`Buka approval untuk ${l.pending} peserta menunggu`"
-            @click.stop.prevent="$router.push('/admin/approval')"
           >
             <i class="fas fa-clock text-[8px]" aria-hidden="true" />
             {{ l.pending }} menunggu
-          </button>
+          </NuxtLink>
 
           <!-- Empty hint for lomba with no pendaftar at all -->
           <div
@@ -227,7 +225,7 @@ function statusClass(status: string): string {
             <span>Belum ada pendaftar</span>
           </div>
         </div>
-      </NuxtLink>
+      </div>
     </div>
   </AdminShell>
 </template>

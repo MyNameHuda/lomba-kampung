@@ -1,14 +1,15 @@
 import { defineEventHandler, createError, getRouterParam } from "h3";
 // POST /api/admin/lomba/[id]/kategori/[kid]/tutup-semi-final
 import { requireAuth } from "~~/server/utils/auth";
+import { parsePositiveInt } from "~~/server/utils/validation";
 import { tutupSemiFinal } from "~~/server/utils/db/lomba";
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event);
-  const id = Number(getRouterParam(event, "id"));
+  const id = parsePositiveInt(getRouterParam(event, "id"), "lombaId");
   const kid = getRouterParam(event, "kid");
-  if (!Number.isFinite(id) || !kid) {
-    throw createError({ statusCode: 400, statusMessage: "id atau kid tidak valid" });
+  if (!kid) {
+    throw createError({ statusCode: 400, statusMessage: "kid tidak valid" });
   }
   const ok = await tutupSemiFinal(id, kid);
   if (!ok) {

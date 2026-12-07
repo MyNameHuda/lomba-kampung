@@ -7,7 +7,6 @@ export type Settings = {
   appName: string;
   kampungName: string;
   tahunAktif: string;
-  adminPasswordHash: string;
   updatedAt: number;
 };
 

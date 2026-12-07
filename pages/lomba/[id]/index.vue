@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Public lomba detail — Vue 3 port of app/lomba/[id]/page.tsx.
 // Server-rendered via useFetch; client receives pre-shaped data.
-import { getInitials, formatTanggalLomba, lombaTimeStatus, juaraLabel, displayKategoriName } from "~/utils/format";
+import { getInitials, formatTanggalLomba, lombaTimeStatus, juaraLabel, displayKategoriName, toWaUrl } from "~/utils/format";
 
 // Convert hex to rgba — used to derive light tints for section backgrounds
 // without mutating stored kategori colors. Solid colorBg in DB (e.g. k_anak_l
@@ -36,7 +36,11 @@ const { data, error } = await useFetch<{
 }>(() => `/api/public/lomba/${id.value}`, { credentials: "include" });
 
 if (error.value) {
-  throw createError({ statusCode: 404, statusMessage: "Lomba tidak ditemukan" });
+  const statusCode = error.value.statusCode || 500;
+  throw createError({
+    statusCode,
+    statusMessage: statusCode === 404 ? "Lomba tidak ditemukan" : "Gagal memuat detail lomba. Silakan coba lagi.",
+  });
 }
 
 useHead(() => ({
@@ -51,6 +55,11 @@ const pjEntries = computed(() => data.value?.pjEntries ?? []);
 const katMap = computed(() => new Map(kats.value.map((k: any) => [k.id, k])));
 
 const eligibleKategori = computed(() => Array.isArray(l.value?.kategoriEligible) ? l.value.kategoriEligible : []);
+const heroKategoriNames = computed(() =>
+  Array.from(
+    new Set(eligibleKategori.value.map((k: string) => displayKategoriName(k, katMap.value.get(k) as any)).filter(Boolean))
+  ).join(" · ")
+);
 const kualMap = computed(() => l.value?.kategoriTutupAt?.kual || {});
 const allKategoriTutup = computed(() => eligibleKategori.value.length > 0 && eligibleKategori.value.every((kid: string) => !!kualMap.value[kid]));
 const anyKategoriTutup = computed(() => eligibleKategori.value.some((kid: string) => !!kualMap.value[kid]));
@@ -250,7 +259,7 @@ const pjGroups = computed<PjGroup[]>(() => {
         <div class="flex flex-col items-center gap-2.5 mt-2">
           <span class="hero-pill">
             <i class="fas fa-tag" />
-            {{ eligibleKategori.map((k: string) => (katMap.get(k) as any)?.nama).filter(Boolean).join(" · ") }}
+            {{ heroKategoriNames }}
           </span>
           <span
             v-if="l.faseEnabled"
@@ -388,10 +397,10 @@ const pjGroups = computed<PjGroup[]>(() => {
                     <div v-if="pj.kontak" class="text-[11px] text-[#6B7280]">{{ pj.kontak }}</div>
                   </div>
                   <a
-                    v-if="pj.kontak"
-                    :href="`https://wa.me/${pj.kontak.replace(/\D/g, '')}`"
+                    v-if="toWaUrl(pj.kontak)"
+                    :href="toWaUrl(pj.kontak)!"
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     class="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-2 bg-[#25D366] text-white rounded-lg text-[12px] font-bold hover:bg-[#1ebe57] transition-all no-underline"
                     :title="`Chat WhatsApp ${pj.nama}`"
                   >

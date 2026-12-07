@@ -8,12 +8,6 @@ export const toCamel = <T>(row: DbRow | undefined): T | null => {
   for (const [k, v] of Object.entries(row)) {
     const camelKey = k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
     let val = v;
-    // pg int parser already converts bigint→number via setTypeParser above,
-    // but be defensive: if a smallint/int8 still leaks through as string
-    // (e.g. JSON-stringified result), coerce.
-    if (typeof val === "string" && /^-?\d+$/.test(val) && k !== "nomor" && k !== "no_wa") {
-      val = Number(val);
-    }
     if (camelKey === "kategoriEligible" || camelKey === "syarat") {
       if (typeof val === "string") {
         try { val = JSON.parse(val); } catch { val = []; }

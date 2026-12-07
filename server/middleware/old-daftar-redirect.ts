@@ -16,19 +16,19 @@
 // Pattern: /lomba/<id>/daftar  ->  /lomba/daftar/<id>
 // Pattern: /lomba/<id>/daftar/sukes  ->  /pendaftaran/sukes
 // (sukes was a typo; original form page was at this path before the rename)
-import { getRequestURL, sendRedirect } from "h3";
+import { defineEventHandler, getRequestURL, sendRedirect } from "h3";
 
 export default defineEventHandler((event) => {
   const url = getRequestURL(event);
-  // Match /lomba/<id>/daftar with optional trailing path (e.g. /sukes)
+  // Match /lomba/<id>/daftar with optional trailing path (e.g. /sukes or /sukses)
   const m = url.pathname.match(/^\/lomba\/([^/]+)\/daftar(\/.*)?$/);
   if (!m) return;
   const id = m[1];
   const rest = m[2] || "";
-  // /lomba/<id>/daftar/sukes -> /pendaftaran/sukes (typo path, preserve "sukes" intent)
-  if (rest === "/sukes") {
-    return sendRedirect(event, "/pendaftaran/sukes", 301);
+  // /lomba/<id>/daftar/sukes (typo) or /sukses -> /pendaftaran/sukses (preserve query string)
+  if (rest === "/sukes" || rest === "/sukses") {
+    return sendRedirect(event, `/pendaftaran/sukses${url.search}`, 301);
   }
   // /lomba/<id>/daftar -> /lomba/daftar/<id>
-  return sendRedirect(event, `/lomba/daftar/${id}`, 301);
+  return sendRedirect(event, `/lomba/daftar/${encodeURIComponent(id)}${url.search}`, 301);
 });

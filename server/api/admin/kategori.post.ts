@@ -2,30 +2,35 @@ import { defineEventHandler, readBody, createError } from "h3";
 // POST /api/admin/kategori — upsert kategori
 import { z } from "zod";
 import { requireAuth } from "~~/server/utils/auth";
-import { get } from "~~/server/utils/db/client";
+import { all } from "~~/server/utils/db/client";
 import { upsertKategori } from "~~/server/utils/db/kategori";
 
 // Slugify a kategori nama into a valid DB id.
 // Convention: `k_<lowercase_underscored>`, e.g. "Bapak-Bapak" -> "k_bapak_bapak".
 // Collisions are resolved by appending `_2`, `_3`, ... (DB-unique).
 function slugifyKategoriId(nama: string): string {
-  const base = "k_" + nama
+  const slug = nama
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "") // strip diacritics
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .replace(/_+/g, "_");
-  return base || "k_kategori";
+  return slug ? `k_${slug}` : "k_kategori";
 }
 
 async function ensureUniqueKategoriId(base: string, excludeId?: string): Promise<string> {
-  // Try base, base_2, base_3, ... up to 999. Returns first unused id.
+  // Fetch all existing IDs matching `base` or `base_*` in a single Postgres query.
+  const rows = await all<{ id: string }>(
+    "SELECT id FROM kategori WHERE id = $1 OR id LIKE $2",
+    base,
+    `${base}_%`
+  );
+  const used = new Set(rows.map((r) => r.id));
+  if (excludeId) used.delete(excludeId);
   for (let i = 0; i < 1000; i++) {
     const candidate = i === 0 ? base : `${base}_${i + 1}`;
-    if (candidate === excludeId) return candidate; // editing same row — keep id
-    const existing = await get<{ id: string }>("SELECT id FROM kategori WHERE id = ?", candidate);
-    if (!existing) return candidate;
+    if (!used.has(candidate)) return candidate;
   }
   throw createError({ statusCode: 500, statusMessage: "Gagal generate ID unik untuk kategori" });
 }

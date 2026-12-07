@@ -2,7 +2,7 @@ import { defineEventHandler, readBody, createError } from "h3";
 // POST /api/admin/lomba — create new lomba + PJ list
 import { z } from "zod";
 import { requireAuth } from "~~/server/utils/auth";
-import { createLomba, setLombaKategori, setLombaJadwal, getLomba } from "~~/server/utils/db/lomba";
+import { createLomba, setLombaKategori, setLombaJadwal, getLombaById } from "~~/server/utils/db/lomba";
 
 const pjInput = z.object({
   kategoriId: z.string().min(1).max(50),
@@ -66,7 +66,6 @@ export default defineEventHandler(async (event) => {
       jam: j.jam || null,
     })));
   }
-  const created = await getLomba(true);
-  const row = created.find((l) => l.id === id);
+  const row = await getLombaById(id);
   return { ok: true, id, lomba: row };
 });

@@ -34,6 +34,22 @@ export type PesertaRow = {
   juaraSort: number;
 };
 
+const ID_COLLATOR = new Intl.Collator("id", { numeric: true });
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+const THIN_BORDER = {
+  top: { style: "thin" as const, color: { argb: "FFE5E7EB" } },
+  left: { style: "thin" as const, color: { argb: "FFE5E7EB" } },
+  bottom: { style: "thin" as const, color: { argb: "FFE5E7EB" } },
+  right: { style: "thin" as const, color: { argb: "FFE5E7EB" } },
+};
+
+// Prevent spreadsheet formula injection (CSV/Excel DDE & formula evaluation)
+// when untrusted user-submitted strings start with =, +, -, @, tab, or CR.
+export function sanitizeExcelCell(val: string): string {
+  if (!val) return "";
+  return FORMULA_PREFIX_RE.test(val) ? `'${val}` : val;
+}
+
 export function toPesertaRow(
   p: Pendaftar,
   katMap: Map<string, { nama: string }>,
@@ -41,10 +57,11 @@ export function toPesertaRow(
 ): PesertaRow {
   const l = lombaMap.get(p.lombaId);
   const kat = katMap.get(p.kategoriId);
+  const is3Fase = Boolean(l?.faseEnabled);
   const kual = p.isFinalist === 1 ? "Lolos" : p.isFinalist === 0 ? "Gugur" : "";
 
   const kualLolos = p.isFinalist === 1;
-  const semi = !kualLolos
+  const semi = !is3Fase || !kualLolos
     ? ""
     : p.isSemiFinalist === 1
       ? "Lolos"
@@ -52,10 +69,12 @@ export function toPesertaRow(
         ? "Gugur"
         : "";
 
-  const semiLolos = kualLolos && p.isSemiFinalist === 1;
+  // 3-fase: Final is gated on isSemiFinalist === 1;
+  // 2-fase (default): Final is gated directly on isFinalist === 1.
+  const finalEligible = is3Fase ? (kualLolos && p.isSemiFinalist === 1) : kualLolos;
   const legacyJuara = p.isFinalist === null && p.juaraRank !== null;
   const juara =
-    semiLolos || legacyJuara
+    finalEligible || legacyJuara
       ? p.juaraRank === 1 ? "Juara 1"
         : p.juaraRank === 2 ? "Juara 2"
         : p.juaraRank === 3 ? "Juara 3"
@@ -64,9 +83,9 @@ export function toPesertaRow(
 
   return {
     no: 0,
-    namaLomba: l?.nama || "",
-    kategori: kat?.nama || p.kategoriId,
-    nama: p.nama,
+    namaLomba: sanitizeExcelCell(l?.nama || ""),
+    kategori: sanitizeExcelCell(kat?.nama || p.kategoriId),
+    nama: sanitizeExcelCell(p.nama),
     jk: p.jenisKelamin === "L" ? "Laki-laki" : "Perempuan",
     umur: p.umur,
     kual,
@@ -85,7 +104,7 @@ export function sortRows(a: PesertaRow, b: PesertaRow, keys: ReadonlyArray<keyof
     if (typeof av === "number" && typeof bv === "number") {
       if (av !== bv) return av - bv;
     } else {
-      const c = String(av).localeCompare(String(bv), "id", { numeric: true });
+      const c = ID_COLLATOR.compare(String(av), String(bv));
       if (c !== 0) return c;
     }
   }
@@ -101,16 +120,21 @@ export const PESERTA_SHEET_SORT: ReadonlyArray<keyof PesertaRow> = [
 
 export function safeSheetName(raw: string, taken: Set<string>): string {
   const FORBIDDEN = /[\[\]:*?/\\]/g;
-  let s = raw.replace(FORBIDDEN, "").trim() || "Sheet";
-  s = s.replace(FORBIDDEN, "").trim() || "Sheet";
-  if (s.length > 31) s = s.slice(0, 31).replace(FORBIDDEN, "").trim() || "Sheet";
+  const clean = (input: string) =>
+    input
+      .replace(FORBIDDEN, "")
+      .replace(/^'+|'+$/g, "")
+      .trim();
+
+  let s = clean(raw) || "Sheet";
+  if (s.toLowerCase() === "history") s = "History_";
+  if (s.length > 31) s = clean(s.slice(0, 31)) || "Sheet";
+
   let candidate = s;
   let n = 2;
-  while (taken.has(candidate.toLowerCase())) {
+  while (taken.has(candidate.toLowerCase()) || candidate.toLowerCase() === "history") {
     const suffix = `.${n}`;
-    candidate = (s.slice(0, Math.max(1, 31 - suffix.length)) + suffix)
-      .replace(FORBIDDEN, "")
-      .trim();
+    candidate = clean(s.slice(0, Math.max(1, 31 - suffix.length)) + suffix);
     n++;
   }
   if (!candidate) candidate = `Sheet${taken.size + 1}`;
@@ -125,13 +149,8 @@ export function styleSheet(ws: ExcelJS.Worksheet) {
   header.alignment = { vertical: "middle", horizontal: "left" };
   header.height = 22;
   ws.eachRow((row) => {
-    row.eachCell((cell) => {
-      cell.border = {
-        top: { style: "thin", color: { argb: "FFE5E7EB" } },
-        left: { style: "thin", color: { argb: "FFE5E7EB" } },
-        bottom: { style: "thin", color: { argb: "FFE5E7EB" } },
-        right: { style: "thin", color: { argb: "FFE5E7EB" } },
-      };
+    row.eachCell({ includeEmpty: true }, (cell) => {
+      cell.border = THIN_BORDER;
     });
   });
 }

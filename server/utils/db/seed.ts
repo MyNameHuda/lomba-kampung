@@ -10,16 +10,12 @@
 
 import path from "node:path";
 import fs from "node:fs";
-import crypto from "node:crypto";
 import pg from "pg";
 import { fileURLToPath } from "node:url";
+import { hashPassword } from "../auth";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-function simpleHash(password: string): string {
-  return "sha256$" + crypto.createHash("sha256").update(password + "lomba_salt_2026").digest("hex");
-}
 
 function readSchema(): string {
   const schemaPath = path.join(__dirname, "schema.sql");
@@ -39,9 +35,10 @@ async function main() {
 
   console.log(`→ Connecting to: ${url.replace(/:[^:@]+@/, ":***@")}`);
 
+  const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
   const pool = new pg.Pool({
     connectionString: url,
-    ssl: { rejectUnauthorized: false },
+    ssl: isLocal ? false : true,
     max: 1,
   });
 
@@ -64,13 +61,17 @@ async function main() {
     const { rows: settingsRows } = await pool.query<{ c: number }>("SELECT COUNT(*) as c FROM settings");
     if (Number(settingsRows[0]?.c ?? 0) === 0) {
       const password = process.env.ADMIN_PASSWORD || "lomba123";
-      const hash = simpleHash(password);
+      const hash = hashPassword(password);
       await pool.query(
         `INSERT INTO settings (app_name, kampung_name, tahun_aktif, admin_password_hash)
          VALUES ($1, $2, $3, $4)`,
         ["Lomba Kampung", "Kampung Kadu Jaya", "HUT RI ke-81 (2026)", hash]
       );
-      console.log(`✓ Settings seeded (admin password: ${password})`);
+      console.log(
+        process.env.ADMIN_PASSWORD
+          ? "✓ Settings seeded (using ADMIN_PASSWORD from env)"
+          : "✓ Settings seeded (WARNING: using default dev password — change immediately!)"
+      );
     } else {
       console.log("✓ Settings already exist, skipping");
     }

@@ -1,10 +1,16 @@
 <script setup lang="ts">
 // KategoriModal — Vue 3 port of app/admin/pengaturan/kategori-modal.tsx.
-const props = defineProps<{ editing: any | null }>();
+const props = defineProps<{ editing: any | null; saving?: boolean }>();
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "save", data: any): void;
 }>();
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" && !props.saving) emit("close");
+}
+onMounted(() => window.addEventListener("keydown", onKeydown));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 const ICON_OPTIONS = ["fa-baby", "fa-child", "fa-child-dress", "fa-user", "fa-user-tie", "fa-person-dress", "fa-user-graduate", "fa-people-group", "fa-star", "fa-trophy", "fa-medal", "fa-crown"];
 const COLOR_PAIRS: Array<{ bg: string; text: string; border: string; label: string }> = [
@@ -39,6 +45,7 @@ function applyColor(c: any) {
 }
 
 function submit() {
+  if (props.saving) return;
   err.value = "";
   if (!nama.value.trim()) { err.value = "Nama wajib diisi"; return; }
   if (min.value > max.value) { err.value = "Umur min tidak boleh lebih besar dari max"; return; }
@@ -65,7 +72,12 @@ function submit() {
 
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" @click="emit('close')">
+    <div
+      class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      @click="!saving && emit('close')"
+    >
       <div class="bg-white rounded-2xl max-w-[480px] w-full max-h-[90vh] overflow-hidden flex flex-col" @click.stop>
         <div class="p-5 border-b border-[#E5E7EB] flex items-center justify-between flex-shrink-0">
           <h3 class="text-base font-bold">{{ editing ? "Edit Kategori" : "Tambah Kategori" }}</h3>
@@ -164,8 +176,11 @@ function submit() {
           </div>
         </div>
         <div class="p-3 border-t border-[#E5E7EB] flex gap-2 justify-end flex-shrink-0">
-          <button class="btn btn-secondary" style="width: auto" @click="emit('close')">Batal</button>
-          <button class="btn btn-primary" style="width: auto" @click="submit">Simpan</button>
+          <button class="btn btn-secondary" style="width: auto" :disabled="saving" @click="emit('close')">Batal</button>
+          <button class="btn btn-primary" style="width: auto" :disabled="saving" @click="submit">
+            <i v-if="saving" class="fas fa-spinner fa-spin" />
+            Simpan
+          </button>
         </div>
       </div>
     </div>

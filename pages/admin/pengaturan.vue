@@ -3,7 +3,6 @@
 // Tabs: Data & Backup, Kategori, Password, Profil, Tentang.
 import AdminShell from "~/components/AdminShell.vue";
 import { useNotify } from "~/composables/useNotify";
-import KatTag from "~/components/KatTag.vue";
 
 useHead({ title: "Pengaturan — Admin" });
 
@@ -17,6 +16,7 @@ const activeTab = ref<"data" | "kategori" | "password" | "profil" | "tentang">("
 const profilForm = ref({ appName: "", kampungName: "", tahunAktif: "" });
 const savingProfil = ref(false);
 async function saveProfil() {
+  if (savingProfil.value) return;
   savingProfil.value = true;
   try {
     await $fetch("/api/admin/settings", { method: "PATCH", body: profilForm.value, credentials: "include" });
@@ -33,6 +33,15 @@ async function saveProfil() {
 const pwdForm = ref({ currentPassword: "", newPassword: "", confirm: "" });
 const savingPwd = ref(false);
 async function changePassword() {
+  if (savingPwd.value) return;
+  if (!pwdForm.value.currentPassword) {
+    notify.error("Password lama wajib diisi");
+    return;
+  }
+  if (pwdForm.value.newPassword.length < 8) {
+    notify.error("Password baru minimal 8 karakter");
+    return;
+  }
   if (pwdForm.value.newPassword !== pwdForm.value.confirm) {
     notify.error("Password baru tidak sama");
     return;
@@ -40,7 +49,7 @@ async function changePassword() {
   savingPwd.value = true;
   try {
     await $fetch("/api/admin/password", { method: "PATCH", body: { currentPassword: pwdForm.value.currentPassword, newPassword: pwdForm.value.newPassword }, credentials: "include" });
-    notify.success("Password berhasil diubah");
+    notify.success("Password berhasil diubah — sesi perangkat lain otomatis dicabut");
     pwdForm.value = { currentPassword: "", newPassword: "", confirm: "" };
   } catch (e: any) {
     notify.error(e?.data?.statusMessage || "Gagal ubah password");
@@ -52,21 +61,25 @@ async function changePassword() {
 // =================== Tab: Kategori ===================
 const editingKat = ref<any | null>(null);
 const creatingKat = ref(false);
+const savingKat = ref(false);
 function openCreateKat() { editingKat.value = null; creatingKat.value = true; }
 function openEditKat(k: any) { editingKat.value = k; creatingKat.value = false; }
-function closeKat() { creatingKat.value = false; editingKat.value = null; }
+function closeKat() { if (savingKat.value) return; creatingKat.value = false; editingKat.value = null; }
 async function saveKat(formData: any) {
+  if (savingKat.value) return;
+  savingKat.value = true;
   try {
     const res: any = await $fetch("/api/admin/kategori", { method: "POST", body: formData, credentials: "include" });
-    // For new kategori, server returns the auto-generated id. Show it in the toast
-    // so admin knows what was created. For edit, the id is unchanged.
     const wasNew = !formData?.id;
     notify.success(wasNew ? `Kategori dibuat (ID: ${res?.id ?? "?"})` : "Kategori disimpan");
+    savingKat.value = false;
     closeKat();
     await refresh();
     kats.value = data.value?.kats ?? [];
   } catch (e: any) {
     notify.error(e?.data?.statusMessage || "Gagal simpan");
+  } finally {
+    savingKat.value = false;
   }
 }
 async function deleteKat(k: any) {
@@ -84,13 +97,27 @@ async function deleteKat(k: any) {
 
 // =================== Tab: Data ===================
 const resetting = ref(false);
+const resetPassword = ref("");
 async function doReset() {
+  if (resetting.value) return;
+  if (!resetPassword.value) {
+    notify.warning("Masukkan password admin untuk konfirmasi reset");
+    return;
+  }
   const ok = await notify.confirm({ title: "Reset Semua Data", message: "PERINGATAN! Semua lomba + pendaftar akan dihapus (kategori dipertahankan). Tindakan ini tidak bisa dibatalkan.", confirmText: "Reset", variant: "danger" });
   if (!ok) return;
   resetting.value = true;
   try {
-    await $fetch("/api/admin/reset", { method: "POST", body: { confirm: true, keepKategori: true }, credentials: "include" });
+    await $fetch("/api/admin/reset", {
+      method: "POST",
+      body: { confirm: true, currentPassword: resetPassword.value, keepKategori: true },
+      credentials: "include",
+    });
+    resetPassword.value = "";
     notify.success("Data direset. Kategori tetap ada.");
+    await refresh();
+  } catch (e: any) {
+    notify.error(e?.data?.statusMessage || "Gagal mereset data");
   } finally {
     resetting.value = false;
   }
@@ -150,7 +177,17 @@ syncProfil();
         <p class="text-[12px] text-[#6B7280] mb-3">
           <strong class="text-[#991B1B]">PERINGATAN:</strong> Semua lomba + pendaftar akan dihapus. Kategori tetap dipertahankan. Tindakan ini tidak bisa di-undo.
         </p>
-        <button class="btn btn-sm" style="background: #DC2626; color: white; width: auto" :disabled="resetting" @click="doReset">
+        <div class="max-w-[320px] mb-3">
+          <label class="label text-[12px]">Password Admin (untuk verifikasi)</label>
+          <input
+            v-model="resetPassword"
+            type="password"
+            class="input"
+            placeholder="Masukkan password admin..."
+            autocomplete="current-password"
+          />
+        </div>
+        <button class="btn btn-sm" style="background: #DC2626; color: white; width: auto" :disabled="resetting || !resetPassword" @click="doReset">
           <i v-if="resetting" class="fas fa-spinner fa-spin" />
           <i v-else class="fas fa-trash" />
           Reset Semua Data
@@ -173,7 +210,7 @@ syncProfil();
           </div>
           <div class="flex-1 min-w-0">
             <div class="font-bold text-[14px] text-[#1F2937]">{{ k.nama }}</div>
-            <div class="text-[11px] text-[#6B7280]">{{ k.min }}–{{ k.max === 999 ? k.min + "+" : k.max }} tahun · urutan {{ k.urutan }}</div>
+            <div class="text-[11px] text-[#6B7280]">{{ k.max >= 999 ? `${k.min}+` : `${k.min}–${k.max}` }} tahun · urutan {{ k.urutan }}</div>
           </div>
           <div class="row-actions">
             <button class="icon-action" @click="openEditKat(k)"><i class="fas fa-pen" /></button>
@@ -181,13 +218,13 @@ syncProfil();
           </div>
         </div>
       </div>
-      <KategoriModal v-if="creatingKat || editingKat" :editing="editingKat" @close="closeKat" @save="saveKat" />
+      <KategoriModal v-if="creatingKat || editingKat" :editing="editingKat" :saving="savingKat" @close="closeKat" @save="saveKat" />
     </div>
 
     <!-- ==================== Tab: Password ==================== -->
     <div v-if="activeTab === 'password'" class="card p-5 max-w-[500px]">
       <h3 class="text-sm font-bold mb-1 flex items-center gap-2"><i class="fas fa-key text-primary" /> Ubah Password</h3>
-      <p class="text-[12px] text-[#6B7280] mb-4">Password baru minimal 6 karakter.</p>
+      <p class="text-[12px] text-[#6B7280] mb-4">Password baru minimal 8 karakter.</p>
       <form class="space-y-3" @submit.prevent="changePassword">
         <div>
           <label class="label">Password Lama</label>

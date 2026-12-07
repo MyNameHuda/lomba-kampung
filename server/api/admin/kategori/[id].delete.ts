@@ -9,6 +9,15 @@ export default defineEventHandler(async (event) => {
   if (!id) {
     throw createError({ statusCode: 400, statusMessage: "id wajib diisi" });
   }
-  await deleteKategori(id);
+  const result = await deleteKategori(id);
+  if (!result.ok) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: `Kategori tidak dapat dihapus karena masih digunakan oleh ${result.refCount} pendaftar`,
+    });
+  }
+  if (result.notFound) {
+    throw createError({ statusCode: 404, statusMessage: "Kategori tidak ditemukan" });
+  }
   return { ok: true };
 });

@@ -6,25 +6,20 @@ import ExcelJS from "exceljs";
 import { requireAuth } from "~~/server/utils/auth";
 import { getLomba } from "~~/server/utils/db/lomba";
 import { getKategori } from "~~/server/utils/db/kategori";
-import { getPendaftar } from "~~/server/utils/db/pendaftar";
-import { type Lomba, type Kategori, type Pendaftar } from "~~/server/utils/db/types";
+import { getPendaftarByStatus } from "~~/server/utils/db/pendaftar";
+import { type Lomba, type Kategori } from "~~/server/utils/db/types";
 import { toPesertaRow, sortRows, styleSheet, safeSheetName, LOMBA_SHEET_SORT, PESERTA_SHEET_SORT } from "~~/server/utils/excel-sort";
 import type { PesertaRow } from "~~/server/utils/excel-sort";
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event);
   try {
-    const [lombaAll, kats, allPendaftar] = await Promise.all([
+    // Admin export filters to `disetujui` only at SQL level.
+    const [lombaAll, kats, pendaftar] = await Promise.all([
       getLomba(true),
       getKategori(),
-      getPendaftar(),
+      getPendaftarByStatus("disetujui"),
     ]);
-
-    // Admin export filters to `disetujui` only — pending/ditolak are
-    // managed exclusively via /admin/approval and never appear in the
-    // exported Excel. Matches the admin UI filter (admin peserta pages +
-    // Manajemen Lomba count).
-    const pendaftar = allPendaftar.filter((p) => p.status === "disetujui");
 
     const katMap = new Map<string, Kategori>(kats.map((k) => [k.id, k]));
     const lombaMap = new Map<number, Lomba>(lombaAll.map((l) => [l.id, l]));
@@ -33,9 +28,19 @@ export default defineEventHandler(async (event) => {
     wb.creator = "Lomba Kampung Admin";
     wb.created = new Date();
 
+    // Build rows once and group by lombaId (O(P) instead of O(L*P)).
+    const summaryRows: PesertaRow[] = [];
+    const rowsByLomba = new Map<number, PesertaRow[]>();
+    for (const p of pendaftar) {
+      const row = toPesertaRow(p, katMap, lombaMap);
+      summaryRows.push(row);
+      let list = rowsByLomba.get(p.lombaId);
+      if (!list) { list = []; rowsByLomba.set(p.lombaId, list); }
+      list.push({ ...row });
+    }
+
     // =================== Summary "Peserta" sheet ===================
     const wsSummary = wb.addWorksheet("Peserta");
-    const summaryRows: PesertaRow[] = pendaftar.map((p) => toPesertaRow(p, katMap, lombaMap));
     summaryRows.sort((a, b) => sortRows(a, b, PESERTA_SHEET_SORT));
     summaryRows.forEach((r, i) => (r.no = i + 1));
     wsSummary.columns = [
@@ -61,9 +66,7 @@ export default defineEventHandler(async (event) => {
     // =================== Per-lomba sheet ===================
     const taken = new Set<string>(["peserta"]); // already used by summary
     for (const l of lombaAll) {
-      const rows = pendaftar
-        .filter((p) => p.lombaId === l.id)
-        .map((p) => toPesertaRow(p, katMap, lombaMap));
+      const rows = rowsByLomba.get(l.id) ?? [];
       rows.sort((a, b) => sortRows(a, b, LOMBA_SHEET_SORT));
       rows.forEach((r, i) => (r.no = i + 1));
 
@@ -90,6 +93,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const buf = await wb.xlsx.writeBuffer();
+    setHeader(event, "Cache-Control", "no-store, private");
     setHeader(event, "Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     setHeader(
       event,
@@ -98,7 +102,8 @@ export default defineEventHandler(async (event) => {
     );
     return buf;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Gagal membuat Excel";
-    throw createError({ statusCode: 500, statusMessage: msg });
+    if (e && typeof e === "object" && "statusCode" in e) throw e;
+    console.error("[peserta-excel]", e);
+    throw createError({ statusCode: 500, statusMessage: "Gagal membuat Excel" });
   }
 });

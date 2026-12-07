@@ -7,17 +7,11 @@ import { KAT_ICON, DEFAULT_KAT_ICON } from "~/utils/constants";
 const route = useRoute();
 const id = computed(() => Number(route.params.id));
 
-const { data, error: fetchError, pending } = useFetch<{
+const { data, error: fetchError, refresh } = useFetch<{
   lomba: { id: number; nama: string; emoji: string };
   kategori: Array<{ id: string; nama: string; icon: string; min: number; max: number; autoAge: boolean; inputMode: "button" | "field" }>;
 }>(() => `/api/public/lomba/${id.value}/daftar-info`, {
   credentials: "include",
-  // lazy: true → useFetch fetched di background, page render IMMEDIATELY.
-  // Sebelumnya pakai `await useFetch` di script setup = page blank selama
-  // ~1.3s (Neon cold start + DB roundtrip). Sekarang user lihat skeleton
-  // dalam ~50ms, form muncul saat data ready.
-  // Trade-off: SSR HTML tidak include data lagi (jadi bot/crawler tidak
-  // lihat form). Untuk app ini end-user ortu (bukan SEO-critical), worth it.
   lazy: true,
 });
 
@@ -47,32 +41,10 @@ const displayKats = computed(() => {
 });
 
 const lomba = computed(() => data.value?.lomba);
-// Pre-select first kategori from useFetch so SSR HTML is complete
-// (avoids the empty-umur-grid flicker on first paint). For autoAge kats
-// (e.g. virtual "Anak"), seed umur to kategori min so the form never
-// POSTs `umur: null`. Without this, the form looked "empty" — Step 1
-// showed the kategori button, but Step 2 grid rendered as <!--[]--> in
-// SSR HTML because selectedKategori was null until onMounted ran client-side.
-const initialFirst = (data.value?.kategori ?? [])[0];
-// Note: we don't apply the k_anak_l/k_anak_p collapse here because
-// `data.value?.kategori` is already the API-filtered eligible list;
-// the collapse happens via displayKats, but displayKats[0] is the same
-// first element we'd preselect either way for non-collapse cases.
-const displayKatsForInit = (() => {
-  const kats = data.value?.kategori ?? [];
-  const anakL = kats.find((k) => k.id === "k_anak_l");
-  const anakP = kats.find((k) => k.id === "k_anak_p");
-  if (anakL && anakP) {
-    return [
-      ...kats.filter((k) => k.id !== "k_anak_l" && k.id !== "k_anak_p"),
-      { id: VIRTUAL_ANAK_ID, nama: "Anak", icon: anakL.icon, min: anakL.min, max: anakL.max, autoAge: anakL.autoAge, inputMode: anakL.inputMode },
-    ];
-  }
-  return kats;
-})();
-const preselectedKat = displayKatsForInit[0] ?? null;
+const preselectedKat = displayKats.value[0] ?? null;
 const selectedKategori = ref<string | null>(preselectedKat?.id ?? null);
-const selectedUmur = ref<number | null>(preselectedKat?.autoAge ? preselectedKat.min : null);
+const selectedUmur = ref<number | string | null>(preselectedKat?.autoAge ? preselectedKat.min : null);
+const userPickedUmur = ref(false);
 const nama = ref("");
 const jenisKelamin = ref<"L" | "P">("L");
 const submitting = ref(false);
@@ -103,12 +75,18 @@ const charCounterClass = computed(() => {
   return "is-ok";
 });
 
+// Explicit numeric check so age `0` (0-year-old Balita) is treated as valid,
+// while null / empty string "" (from cleared v-model.number) is treated as unset.
+const isUmurSet = computed(
+  () => typeof selectedUmur.value === "number" && Number.isFinite(selectedUmur.value)
+);
+
 // Progress: how many of 3 steps done
 const progressSteps = computed(() => {
   let done = 0;
   if (selectedKategori.value) done++;
   const skip = selectedKat.value?.autoAge;
-  if (skip || selectedUmur.value) done++;
+  if (skip || (isUmurSet.value && !umurError.value)) done++;
   if (namaValid.value) done++;
   return done;
 });
@@ -116,15 +94,18 @@ const progressTotal = 3;
 const progressPct = computed(() => Math.round((progressSteps.value / progressTotal) * 100));
 
 // Sticky submit visibility — show only when all 3 steps complete.
-// umurError guards field-mode out-of-range values: e.g. user typed
-// 5 for kategori "Dewasa 18+" → submit stays hidden.
 const canSubmit = computed(
-  () => !!selectedKategori.value && namaValid.value && (skipUmur.value || (!!selectedUmur.value && !umurError.value))
+  () =>
+    !submitting.value &&
+    !!selectedKategori.value &&
+    namaValid.value &&
+    (skipUmur.value || (isUmurSet.value && !umurError.value))
 );
 
-// Unsaved-changes guard
+// Unsaved-changes guard — only warn when user actually entered data (not merely
+// because the default first kategori was auto-selected on load).
 const hasUnsavedChanges = computed(
-  () => !!selectedKategori.value || nama.value.trim().length > 0
+  () => nama.value.trim().length > 0 || userPickedUmur.value
 );
 
 onMounted(() => {
@@ -150,8 +131,9 @@ function beforeUnloadHandler(e: BeforeUnloadEvent) {
 
 watch(displayKats, (curr) => {
   if (!selectedKategori.value || !curr.find((k) => k.id === selectedKategori.value)) {
-    selectedKategori.value = curr[0]?.id || null;
-    selectedUmur.value = null;
+    const first = curr[0] ?? null;
+    selectedKategori.value = first?.id ?? null;
+    selectedUmur.value = first?.autoAge ? first.min : null;
   }
 });
 
@@ -174,12 +156,13 @@ const useFieldInput = computed(() =>
 // Live age validation: only count as "valid" if value is within range
 const umurError = computed(() => {
   if (skipUmur.value) return "";
-  if (selectedUmur.value === null) return "";
+  if (!isUmurSet.value) return "";
+  const val = selectedUmur.value as number;
   if (useFieldInput.value && selectedKat.value) {
-    if (selectedUmur.value < selectedKat.value.min) {
+    if (val < selectedKat.value.min) {
       return `Minimal ${selectedKat.value.min} tahun`;
     }
-    if (selectedKat.value.max < 999 && selectedUmur.value > selectedKat.value.max) {
+    if (selectedKat.value.max < 999 && val > selectedKat.value.max) {
       return `Maksimal ${selectedKat.value.max} tahun`;
     }
   }
@@ -190,7 +173,10 @@ function selectKategori(id: string) {
   const sameKategori = selectedKategori.value === id;
   selectedKategori.value = id;
   const kat = displayKats.value.find((k) => k.id === id);
-  if (kat) selectedUmur.value = kat.autoAge ? kat.min : null;
+  if (kat) {
+    selectedUmur.value = kat.autoAge ? kat.min : null;
+    userPickedUmur.value = false;
+  }
   // Auto-focus next: skip age step entirely if autoAge; otherwise focus
   // the first interactive element of the umur step (button for chip grid,
   // input for field-mode).
@@ -200,7 +186,7 @@ function selectKategori(id: string) {
     } else if (kat?.inputMode === "field") {
       // Field mode: focus the number input itself
       ageFieldRef.value?.focus({ preventScroll: false });
-    } else if (!sameKategori || !selectedUmur.value) {
+    } else if (!sameKategori || !isUmurSet.value) {
       firstAgeButtonRef.value?.focus();
       firstAgeButtonRef.value?.scrollIntoView({ behavior: "smooth", block: "center" });
     } else {
@@ -211,6 +197,7 @@ function selectKategori(id: string) {
 
 function selectUmur(a: number) {
   selectedUmur.value = a;
+  userPickedUmur.value = true;
   // Auto-focus nama input after age selection
   nextTick(() => {
     namaInputRef.value?.focus({ preventScroll: false });
@@ -222,7 +209,7 @@ function onAgeGridKeydown(e: KeyboardEvent) {
   const cols = AGE_COLS;
   const list = ages.value;
   if (list.length === 0) return;
-  const currentIdx = selectedUmur.value ? list.indexOf(selectedUmur.value) : -1;
+  const currentIdx = isUmurSet.value ? list.indexOf(selectedUmur.value as number) : -1;
   let nextIdx = currentIdx;
 
   if (e.key === "ArrowRight") {
@@ -244,6 +231,7 @@ function onAgeGridKeydown(e: KeyboardEvent) {
   const nextAge = list[nextIdx];
   if (nextAge !== undefined) {
     selectedUmur.value = nextAge;
+    userPickedUmur.value = true;
     // Focus the corresponding button
     nextTick(() => {
       const btn = ageGridRef.value?.querySelector<HTMLButtonElement>(
@@ -255,6 +243,7 @@ function onAgeGridKeydown(e: KeyboardEvent) {
 }
 
 async function submit() {
+  if (submitting.value) return;
   // Mark nama as touched so any error appears immediately
   namaTouched.value = true;
   if (!namaValid.value) {
@@ -263,19 +252,17 @@ async function submit() {
     return;
   }
   if (!selectedKategori.value) { error.value = "Pilih kategori dulu"; return; }
-  if (!skipUmur.value && !selectedUmur.value) { error.value = "Pilih umur dulu"; return; }
+  if (!skipUmur.value && !isUmurSet.value) { error.value = "Pilih umur dulu"; return; }
+  if (!skipUmur.value && umurError.value) { error.value = umurError.value; return; }
   submitting.value = true;
   error.value = "";
   try {
     const realKategoriId = selectedKategori.value === VIRTUAL_ANAK_ID
       ? (jenisKelamin.value === "L" ? "k_anak_l" : "k_anak_p")
       : selectedKategori.value!;
-    // For autoAge kategori (e.g. Anak), seed umur to kategori min so we
-    // never POST null. Pre-submit check above guarantees a number is set
-    // for non-autoAge, but for autoAge we synthesize it here.
     const finalUmur = skipUmur.value
       ? (selectedKat.value?.min ?? 0)
-      : selectedUmur.value!;
+      : (selectedUmur.value as number);
     const res = await $fetch<{ nomor: string }>("/api/pendaftar", {
       method: "POST",
       body: {
@@ -323,7 +310,7 @@ async function submit() {
     <div class="text-center">
       <i class="fas fa-circle-exclamation text-4xl text-red-500 mb-3" />
       <p class="text-sm text-gray-700">Gagal memuat form pendaftaran.</p>
-      <button type="button" class="mt-3 px-4 py-2 bg-[#E11D1D] text-white text-sm rounded-lg" @click="() => $fetch(`/api/public/lomba/${id.value}/daftar-info`)">
+      <button type="button" class="mt-3 px-4 py-2 bg-[#E11D1D] text-white text-sm rounded-lg" @click="() => refresh()">
         Coba lagi
       </button>
     </div>
@@ -358,11 +345,11 @@ async function submit() {
           <div class="stepper-circle">{{ selectedKategori ? '✓' : '1' }}</div>
           <div class="stepper-label">Kategori</div>
         </div>
-        <div v-if="!skipUmur" :class="['stepper-item', selectedUmur ? 'completed' : (selectedKategori ? 'active' : '')]">
-          <div class="stepper-circle">{{ selectedUmur ? '✓' : '2' }}</div>
+        <div v-if="!skipUmur" :class="['stepper-item', isUmurSet && !umurError ? 'completed' : (selectedKategori ? 'active' : '')]">
+          <div class="stepper-circle">{{ isUmurSet && !umurError ? '✓' : '2' }}</div>
           <div class="stepper-label">Umur</div>
         </div>
-        <div :class="['stepper-item', namaValid ? 'completed' : (selectedUmur || skipUmur ? 'active' : '')]">
+        <div :class="['stepper-item', namaValid ? 'completed' : ((isUmurSet && !umurError) || skipUmur ? 'active' : '')]">
           <div class="stepper-circle">{{ namaValid ? '✓' : (skipUmur ? '2' : '3') }}</div>
           <div class="stepper-label">Identitas</div>
         </div>
@@ -401,7 +388,7 @@ async function submit() {
 
       <template v-if="!skipUmur">
         <div class="step-badge anim-fade-up" style="animation-delay: 140ms">
-          <i :class="['fas', selectedUmur ? 'fa-check' : 'fa-2']" /> {{ selectedUmur ? 'Selesai' : 'Langkah 2' }} · Pilih Umur
+          <i :class="['fas', isUmurSet && !umurError ? 'fa-check' : 'fa-2']" /> {{ isUmurSet && !umurError ? 'Selesai' : 'Langkah 2' }} · Pilih Umur
         </div>
         <div class="mb-4">
           <label class="label">Umur <span class="text-primary">*</span></label>
@@ -415,12 +402,13 @@ async function submit() {
               type="number"
               inputmode="numeric"
               :min="selectedKat?.min"
-              :max="selectedKat?.max < 999 ? selectedKat?.max : undefined"
-              :placeholder="`${selectedKat?.min}–${selectedKat?.max < 999 ? selectedKat?.max : '∞'} tahun`"
+              :max="selectedKat && selectedKat.max < 999 ? selectedKat.max : undefined"
+              :placeholder="selectedKat ? `${selectedKat.min}–${selectedKat.max < 999 ? selectedKat.max : '∞'} tahun` : ''"
               :aria-invalid="!!umurError"
               :aria-describedby="umurError ? 'umur-hint' : 'umur-help'"
               class="input text-center text-lg font-bold"
               :class="umurError ? 'input-error' : ''"
+              @input="userPickedUmur = true"
               @keydown.enter="canSubmit && submit()"
             />
             <div v-if="umurError" id="umur-hint" class="field-hint is-error mt-1.5">
@@ -442,12 +430,12 @@ async function submit() {
             <button
               v-for="(a, idx) in ages"
               :key="a"
-              ref="idx === 0 ? firstAgeButtonRef : undefined"
+              :ref="(el) => { if (idx === 0) firstAgeButtonRef = el as HTMLButtonElement | null; }"
               :data-age="a"
               type="button"
               role="radio"
               :aria-checked="selectedUmur === a"
-              :tabindex="selectedUmur === a || (selectedUmur === null && idx === 0) ? 0 : -1"
+              :tabindex="selectedUmur === a || (!isUmurSet && idx === 0) ? 0 : -1"
               class="py-3 border-2 rounded-xl text-sm font-bold text-center min-h-[44px] transition-all cursor-pointer"
               :class="selectedUmur === a ? 'bg-primary border-primary text-white shadow-sm' : 'bg-white border-[#E5E7EB] text-[#1F2937] hover:border-primary focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary-light'"
               @click="selectUmur(a)"
@@ -516,12 +504,6 @@ async function submit() {
               {{ namaLen }} / {{ NAMA_MAX }}
             </span>
           </template>
-        </div>
-        <div
-          v-if="!namaHasError && !namaHasSuccess"
-          class="field-hint"
-        >
-          <span class="char-counter ml-auto" :class="charCounterClass" />
         </div>
       </div>
 

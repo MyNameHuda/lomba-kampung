@@ -1,10 +1,6 @@
-// useNotify composable — Vue 3 equivalent of useNotify() from React NotifyProvider.
-// Auto-imported by Nuxt 3 from composables/ folder.
-//
-// Uses Nuxt's useState() to share toast/confirm state across components
-// (same effect as React context, but Vue-style). The actual rendering lives
-// in <NotifyProvider> component which is mounted once in app.vue.
-
+// useNotify composable — shared toast & confirm dialog state via useState().
+// Resolver callback lives in a client module closure (not inside useState)
+// so state remains serializable and overwritten confirms never hang forever.
 import { useState } from "#imports";
 
 export type ToastVariant = "success" | "error" | "info" | "warning";
@@ -15,7 +11,7 @@ export type Toast = {
   variant: ToastVariant;
 };
 
-type ConfirmOptions = {
+export type ConfirmOptions = {
   title?: string;
   message: string;
   confirmText?: string;
@@ -27,10 +23,11 @@ type ConfirmResolver = (v: boolean) => void;
 
 let _nextId = 1;
 const nextId = () => _nextId++;
+let _pendingConfirmResolver: ConfirmResolver | null = null;
 
 export function useNotify() {
   const toasts = useState<Toast[]>("notify:toasts", () => []);
-  const confirm = useState<{ opts: ConfirmOptions; resolve: ConfirmResolver } | null>(
+  const confirm = useState<{ opts: ConfirmOptions } | null>(
     "notify:confirm",
     () => null
   );
@@ -45,16 +42,24 @@ export function useNotify() {
   };
 
   const confirmDialog = (opts: ConfirmOptions): Promise<boolean> => {
+    // If another confirm was already open, resolve it as cancelled first so
+    // its caller never awaits forever.
+    if (_pendingConfirmResolver) {
+      const prev = _pendingConfirmResolver;
+      _pendingConfirmResolver = null;
+      prev(false);
+    }
     return new Promise<boolean>((resolve) => {
-      confirm.value = { opts, resolve };
+      _pendingConfirmResolver = resolve;
+      confirm.value = { opts };
     });
   };
 
   const resolveConfirm = (value: boolean) => {
-    if (confirm.value) {
-      confirm.value.resolve(value);
-      confirm.value = null;
-    }
+    const resolver = _pendingConfirmResolver;
+    _pendingConfirmResolver = null;
+    confirm.value = null;
+    if (resolver) resolver(value);
   };
 
   return {

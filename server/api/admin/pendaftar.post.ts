@@ -24,14 +24,16 @@ export default defineEventHandler(async (event) => {
   }
   const d = parsed.data;
 
-  const lomba = await getLombaById(d.lombaId);
+  const [lomba, kats] = await Promise.all([
+    getLombaById(d.lombaId),
+    getKategori(),
+  ]);
   if (!lomba) {
     throw createError({ statusCode: 404, statusMessage: "Lomba tidak ditemukan" });
   }
   if (!lomba.kategoriEligible.includes(d.kategoriId)) {
     throw createError({ statusCode: 400, statusMessage: "Kategori tidak eligible untuk lomba ini" });
   }
-  const kats = await getKategori();
   const kat = kats.find((k) => k.id === d.kategoriId);
   if (!kat) {
     throw createError({ statusCode: 400, statusMessage: "Kategori tidak valid" });

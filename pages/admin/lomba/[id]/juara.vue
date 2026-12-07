@@ -3,9 +3,8 @@
 // Per-kategori tabs with Kualifikasi → Semi Final (optional, 3-fase) → Final flow.
 import AdminShell from "~/components/AdminShell.vue";
 import { useNotify } from "~/composables/useNotify";
-import { getInitials } from "~/utils/format";
-import { KAT_ICON, DEFAULT_KAT_ICON } from "~/utils/constants";
-import html2canvas from "html2canvas";
+import { useExportPng } from "~/composables/useExportPng";
+import { formatTanggalCetak, getInitials } from "~/utils/format";
 
 
 const route = useRoute();
@@ -54,7 +53,7 @@ const liveKualStatus = computed(() => {
     else pending++;
   }
   const total = currentSection.value.pendaftar.length;
-  return { lolos, gugur, pending, total, readyToTutup: pending === 0 };
+  return { lolos, gugur, pending, total, readyToTutup: total > 0 && pending === 0 };
 });
 
 // Live semi status — only counts finalists (kual Lolos) as eligible; same stale-pill fix.
@@ -68,7 +67,20 @@ const liveSemiStatus = computed(() => {
     else if (p.isSemiFinalist === 0) gugur++;
     else pending++;
   }
-  return { lolos, gugur, pending, total, readyToTutup: pending === 0 };
+  return { lolos, gugur, pending, total, readyToTutup: total > 0 && pending === 0 };
+});
+
+// Live readiness across ALL kategori sections so "Selesaikan Lomba" enables
+// immediately once Juara 1 + 2 are picked in every eligible kategori without
+// requiring a manual browser reload. Mirrors backend getJuaraReadiness().
+const liveAllReady = computed(() => {
+  const sections = state.value?.sections;
+  if (!Array.isArray(sections) || sections.length === 0) return false;
+  return sections.every((sec: any) => {
+    const hasJu1 = sec.pendaftar.some((p: any) => p.juaraRank === 1);
+    const hasJu2 = sec.pendaftar.some((p: any) => p.juaraRank === 2);
+    return hasJu1 && hasJu2;
+  });
 });
 
 // Kual participants split into 3 groups: Pending (needs action) → Lolos → Gugur.
@@ -189,14 +201,19 @@ async function setRank(pid: number, rank: 1 | 2 | 3) {
   busy.value = pid;
   state.value = {
     ...state.value,
-    sections: state.value.sections.map((sec: any) => ({
-      ...sec,
-      pendaftar: sec.pendaftar.map((p: any) => {
-        if (p.id === pid) return { ...p, juaraRank: rank };
-        if (p.juaraRank === rank) return { ...p, juaraRank: null };
-        return p;
-      }),
-    })),
+    sections: state.value.sections.map((sec: any) => {
+      // Only update the section containing `pid` so selecting a rank in one
+      // kategori never wipes the same rank from other kategori sections.
+      if (!sec.pendaftar.some((p: any) => p.id === pid)) return sec;
+      return {
+        ...sec,
+        pendaftar: sec.pendaftar.map((p: any) => {
+          if (p.id === pid) return { ...p, juaraRank: rank };
+          if (p.juaraRank === rank) return { ...p, juaraRank: null };
+          return p;
+        }),
+      };
+    }),
   };
   try {
     await $fetch(`/api/admin/lomba/${lombaId.value}/juara`, { method: "POST", body: { pendaftarId: pid, rank }, credentials: "include" });
@@ -290,6 +307,8 @@ async function bukaSemi(kid: string) {
     await $fetch(`/api/admin/lomba/${lombaId.value}/kategori/${kid}/buka-semi-final`, { method: "POST", credentials: "include" });
     state.value = { ...state.value, sections: state.value.sections.map((s: any) => s.kategoriId === kid ? { ...s, semiTutupAt: null } : s) };
     notify.success("Semi Final dibuka kembali!");
+  } catch (e: any) {
+    notify.error(e?.data?.statusMessage || "Gagal Buka Semi Final");
   } finally {
     busyAction.value = null;
   }
@@ -298,6 +317,7 @@ async function bukaSemi(kid: string) {
 // =================== Cetak / Download Gambar ===================
 // Render hidden printable element with current section's peserta, then capture
 // with html2canvas and trigger a PNG download. No new page navigation.
+const { downloadElementAsPng } = useExportPng();
 const isCetakBusy = ref(false);
 const hiddenPrint = ref<HTMLElement | null>(null);
 const hiddenPrintData = ref<{
@@ -309,12 +329,10 @@ const hiddenPrintData = ref<{
   tanggalCetak: string;
 } | null>(null);
 
-const tanggalCetakStr = computed(() =>
-  new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date())
-);
+const tanggalCetakStr = computed(() => formatTanggalCetak());
 
 async function cetakSekarang() {
-  if (!currentSection.value || !lombaId.value) return;
+  if (isCetakBusy.value || !currentSection.value || !lombaId.value) return;
   isCetakBusy.value = true;
   try {
     hiddenPrintData.value = {
@@ -327,27 +345,11 @@ async function cetakSekarang() {
       ),
       tanggalCetak: tanggalCetakStr.value,
     };
-    // Wait a tick for Vue to render the hidden element before capturing.
     await nextTick();
     if (!hiddenPrint.value) throw new Error("Print area not ready");
-    const canvas = await html2canvas(hiddenPrint.value, {
-      backgroundColor: "#FFFFFF",
-      scale: 2,
-      useCORS: true,
-      logging: false,
-    });
-    const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("Gagal render canvas");
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
     const safeNama = (hiddenPrintData.value.lombaNama || "lomba").replace(/[^a-zA-Z0-9-_]+/g, "-");
     const safeKat = (hiddenPrintData.value.kategoriNama || "kategori").replace(/[^a-zA-Z0-9-_]+/g, "-");
-    a.href = url;
-    a.download = `peserta-${safeNama}-${safeKat}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    await downloadElementAsPng(hiddenPrint.value, `peserta-${safeNama}-${safeKat}.png`);
     notify.success(`Gambar ${safeKat} berhasil di-download`);
   } catch (e: any) {
     notify.error(e?.message || "Gagal download gambar");
@@ -542,7 +544,7 @@ async function bukaKembaliLomba() {
               <div class="text-[12px] text-[#1E40AF]">
                 <i class="fas fa-sitemap" /> <strong>Semi Final:</strong> Loloskan/Gugur finalis. Yang Gugur di Kualifikasi tidak muncul.
               </div>
-              <div class="flex items-center gap-2 flex-wrap">
+              <div v-if="!isLocked" class="flex items-center gap-2 flex-wrap">
                 <span v-if="liveSemiStatus.pending > 0" class="text-[11px] text-[#1E40AF] italic">
                   <i class="fas fa-circle-info" /> {{ liveSemiStatus.pending }} semi-finalis pending
                 </span>
@@ -602,8 +604,11 @@ async function bukaKembaliLomba() {
               <div class="text-[12px] text-[#065F46]">
                 <i class="fas fa-trophy" /> <strong>Final:</strong> Pilih Juara 1/2/3 dari finalis (atau semi-finalis untuk 3-fase).
               </div>
-              <button v-if="faseEnabled" class="btn btn-sm btn-secondary" style="width: auto" :disabled="busyAction === 'buka-semi-' + currentSection.kategoriId" @click="bukaSemi(currentSection.kategoriId)">
+              <button v-if="faseEnabled && !isLocked" class="btn btn-sm btn-secondary" style="width: auto" :disabled="busyAction === 'buka-semi-' + currentSection.kategoriId" @click="bukaSemi(currentSection.kategoriId)">
                 <i class="fas fa-arrow-left" /> Buka Semi
+              </button>
+              <button v-else-if="!faseEnabled && !isLocked" class="btn btn-sm btn-secondary" style="width: auto" :disabled="busyAction === 'buka-kual-' + currentSection.kategoriId" @click="bukaKual(currentSection.kategoriId)">
+                <i class="fas fa-arrow-left" /> Buka Kual
               </button>
             </div>
             <!-- Final phase: 2 groups — Kandidat Juara (with rank buttons) + Gugur (no buttons, just badge). -->
@@ -681,7 +686,7 @@ async function bukaKembaliLomba() {
           <h3 class="text-sm font-bold text-[#1F2937]">Selesaikan Lomba</h3>
           <p class="text-[12px] text-[#6B7280] mt-0.5">Juara 1+2 harus ada di semua kategori eligible. Status lomba di-pin ke "Selesai" + tampil di publik.</p>
         </div>
-        <button class="btn btn-primary" style="width: auto" :disabled="!state.readiness?.allReady || busyAction === 'selesai'" @click="selesaikanLomba">
+        <button class="btn btn-primary" style="width: auto" :disabled="!liveAllReady || busyAction === 'selesai'" @click="selesaikanLomba">
           <i class="fas fa-flag-checkered" /> Selesaikan Lomba
         </button>
       </div>

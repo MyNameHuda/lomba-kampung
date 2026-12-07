@@ -22,7 +22,12 @@ const { data, refresh } = await useFetch<{ items: PendaftarRow[]; kats: Kategori
 );
 
 const items = ref<PendaftarRow[]>(data.value?.items ?? []);
-const katMap = computed(() => new Map((data.value?.kats ?? []).map((k) => [k.id, k])));
+watch(
+  () => data.value?.items,
+  (curr) => {
+    if (curr) items.value = curr;
+  }
+);
 const lombaMap = computed(() => new Map((data.value?.lomba ?? []).map((l) => [l.id, l])));
 
 // === UI state ===
@@ -37,6 +42,20 @@ const visibleItems = computed(() => {
     if (q && !p.nama.toLowerCase().includes(q) && !p.nomor.toLowerCase().includes(q)) return false;
     return true;
   });
+});
+
+// Keep `selected` strictly scoped to currently visible rows so changing
+// search/filter never leaves hidden rows selected for accidental bulk delete/reject.
+watch(visibleItems, (curr) => {
+  if (selected.value.size === 0) return;
+  const visibleIds = new Set(curr.map((p) => p.id));
+  let changed = false;
+  const next = new Set<number>();
+  for (const id of selected.value) {
+    if (visibleIds.has(id)) next.add(id);
+    else changed = true;
+  }
+  if (changed) selected.value = next;
 });
 
 const allSelected = computed(() => visibleItems.value.length > 0 && visibleItems.value.every((p) => selected.value.has(p.id)));
@@ -74,9 +93,6 @@ function toggleOne(id: number) {
   else selected.value.add(id);
   selected.value = new Set(selected.value);
 }
-function selectOnly(id: number) {
-  selected.value = new Set([id]);
-}
 
 function resetFilters() {
   search.value = "";
@@ -86,20 +102,37 @@ function resetFilters() {
 const notify = useNotify();
 const busy = ref(false);
 
-async function bulkAction(action: "approve" | "reject" | "delete") {
-  if (selected.value.size === 0) {
+async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?: number[]) {
+  if (busy.value) return;
+  const ids = explicitIds ?? Array.from(selected.value);
+  if (ids.length === 0) {
     notify.warning("Pilih minimal 1 pendaftar");
     return;
+  }
+  if (action === "delete") {
+    const ok = await notify.confirm({
+      title: "Hapus Pendaftar Permanen",
+      message: `Yakin hapus ${ids.length} pendaftar secara permanen? Data yang dihapus tidak bisa dikembalikan.`,
+      confirmText: "Hapus Permanen",
+      variant: "danger",
+    });
+    if (!ok) return;
   }
   busy.value = true;
   try {
     await $fetch("/api/admin/pendaftar/bulk", {
       method: "POST",
-      body: { action, ids: Array.from(selected.value) },
+      body: { action, ids },
       credentials: "include",
     });
-    notify.success(`${selected.value.size} pendaftar di-${action === "approve" ? "setujui" : action === "reject" ? "tolak" : "hapus"}`);
-    selected.value = new Set();
+    notify.success(`${ids.length} pendaftar di-${action === "approve" ? "setujui" : action === "reject" ? "tolak" : "hapus"}`);
+    if (explicitIds) {
+      const next = new Set(selected.value);
+      for (const id of explicitIds) next.delete(id);
+      selected.value = next;
+    } else {
+      selected.value = new Set();
+    }
     await refresh();
     items.value = data.value?.items ?? [];
   } catch (e: unknown) {
@@ -275,7 +308,7 @@ async function bulkAction(action: "approve" | "reject" | "delete") {
                 title="Setujui"
                 :aria-label="`Setujui ${p.nama}`"
                 :disabled="busy"
-                @click="async () => { selectOnly(p.id); await bulkAction('approve'); }"
+                @click="bulkAction('approve', [p.id])"
               >
                 <i class="fas fa-check" />
               </button>
@@ -284,7 +317,7 @@ async function bulkAction(action: "approve" | "reject" | "delete") {
                 title="Tolak"
                 :aria-label="`Tolak ${p.nama}`"
                 :disabled="busy"
-                @click="async () => { selectOnly(p.id); await bulkAction('reject'); }"
+                @click="bulkAction('reject', [p.id])"
               >
                 <i class="fas fa-xmark" />
               </button>
@@ -293,7 +326,7 @@ async function bulkAction(action: "approve" | "reject" | "delete") {
                 title="Hapus"
                 :aria-label="`Hapus ${p.nama}`"
                 :disabled="busy"
-                @click="async () => { selectOnly(p.id); await bulkAction('delete'); }"
+                @click="bulkAction('delete', [p.id])"
               >
                 <i class="fas fa-trash" />
               </button>

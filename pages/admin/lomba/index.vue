@@ -4,8 +4,7 @@
 import AdminShell from "~/components/AdminShell.vue";
 import KatTag from "~/components/KatTag.vue";
 import { useNotify } from "~/composables/useNotify";
-import { APP_CONFIG } from "~/utils/constants";
-import { formatTanggalLomba, displayKategoriName, groupKategoriByPublicName, dateStrToTs, tsToUtcDateStr } from "~/utils/format";
+import { formatTanggalLomba, groupKategoriByPublicName } from "~/utils/format";
 
 useHead({ title: "Manajemen Lomba — Admin" });
 
@@ -14,7 +13,16 @@ const { data, refresh } = await useFetch<any>("/api/admin/lomba?withCounts=1", {
 const items = ref<any[]>(data.value?.lomba ?? []);
 const counts = computed<Record<number, number>>(() => data.value?.counts ?? {});
 const juaraSummary = computed<Record<number, { totalJuara: number; allReady: boolean }>>(() => data.value?.juaraSummary ?? {});
-const kats = computed(() => data.value?.kats ?? []);
+const kats = computed<any[]>(() => data.value?.kats ?? []);
+const katMap = computed(() => new Map<string, any>(kats.value.map((k: any) => [k.id, k])));
+
+const statusCounts = computed<Record<string, number>>(() => {
+  const c: Record<string, number> = { all: items.value.length, aktif: 0, selesai: 0, draft: 0 };
+  for (const l of items.value) {
+    if (l.status in c) c[l.status]++;
+  }
+  return c;
+});
 
 const search = ref("");
 const statusFilter = ref<"all" | "aktif" | "selesai" | "draft">("all");
@@ -35,15 +43,15 @@ const visibleItems = computed(() => {
 });
 
 const STATUS_LABEL: any = { all: "Semua", aktif: "Aktif", selesai: "Selesai", draft: "Draft" };
-const STATUS_BADGE: any = {
+const STATUS_BADGE: Record<string, string> = {
   aktif: "status-approved",
   selesai: "status-hadir",
   draft: "status-pending",
 };
-const EMOJI_OPTIONS = ["🏆", "🍪", "🏃", "🪢", "🌴", "💧", "🎤", "🪑", "🥚", "🎯", "🏐", "🎲", "🎨", "🎭", "📚", "🚌"];
 
 const notify = useNotify();
 const busy = ref<number | null>(null);
+const savingModal = ref(false);
 
 // Modal state
 const editing = ref<any | null>(null);
@@ -58,11 +66,14 @@ function openEdit(l: any) {
   creating.value = false;
 }
 function closeModal() {
+  if (savingModal.value) return;
   creating.value = false;
   editing.value = null;
 }
 
 async function saveLomba(formData: any) {
+  if (savingModal.value) return;
+  savingModal.value = true;
   try {
     if (editing.value?.id) {
       await $fetch(`/api/admin/lomba/${editing.value.id}`, { method: "PATCH", body: formData, credentials: "include" });
@@ -71,11 +82,14 @@ async function saveLomba(formData: any) {
       await $fetch("/api/admin/lomba", { method: "POST", body: formData, credentials: "include" });
       notify.success("Lomba berhasil ditambahkan");
     }
+    savingModal.value = false;
     closeModal();
     await refresh();
     items.value = data.value?.lomba ?? [];
   } catch (e: any) {
     notify.error(e?.data?.statusMessage || "Gagal menyimpan lomba");
+  } finally {
+    savingModal.value = false;
   }
 }
 
@@ -224,7 +238,7 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
       >
         {{ STATUS_LABEL[s] }}
         <span :class="['text-[10px] font-semibold px-1.5 py-0.5 rounded-full', statusFilter === s ? 'bg-white/25' : 'bg-[#F3F4F6]']">
-          {{ items.filter((l: any) => s === "all" || l.status === s).length }}
+          {{ statusCounts[s] ?? 0 }}
         </span>
       </button>
       <select v-model="sortBy" class="ml-auto shrink-0 px-3 py-1.5 border-2 border-[#E5E7EB] rounded-full text-[12px] font-semibold bg-white">
@@ -258,7 +272,7 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
           <div class="flex-1 min-w-0">
             <h3 class="font-bold text-[15px] text-[#1F2937] leading-tight mb-1.5 break-words">{{ l.nama }}</h3>
             <div class="flex flex-wrap items-center gap-1.5">
-              <button class="status-badge" :class="STATUS_BADGE[l.status]" @click="toggleStatus(l)">
+              <button class="status-badge" :class="STATUS_BADGE[l.status]" :disabled="busy === l.id" @click="toggleStatus(l)">
                 <i class="fas fa-circle" style="font-size: 6px" /> {{ l.status }}
               </button>
               <span v-if="l.faseEnabled" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide bg-gradient-to-r from-[#DBEAFE] via-[#FEF3C7] to-[#F3E8FF] text-[#581C87] border border-[#9333EA]/30" title="3 fase">
@@ -277,17 +291,17 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
         <div v-if="(l.kategoriEligible || []).length > 0" class="flex flex-col gap-1.5">
           <div
             v-for="g in groupKategoriByPublicName(
-              (l.kategoriEligible || []).filter((kid: string) => !!kats.find((k: any) => k.id === kid)),
-              new Map(kats.map((k: any) => [k.id, k]))
+              (l.kategoriEligible || []).filter((kid: string) => katMap.has(kid)),
+              katMap
             )"
             :key="g.publicName"
             class="flex items-center gap-2 flex-wrap"
           >
             <KatTag
               :nama="g.publicName"
-              :color-bg="(kats.find((k: any) => k.id === g.kategoriIds[0]) as any)?.colorBg"
-              :color-text="(kats.find((k: any) => k.id === g.kategoriIds[0]) as any)?.colorText"
-              :color-border="(kats.find((k: any) => k.id === g.kategoriIds[0]) as any)?.colorBorder"
+              :color-bg="katMap.get(g.kategoriIds[0])?.colorBg"
+              :color-text="katMap.get(g.kategoriIds[0])?.colorText"
+              :color-border="katMap.get(g.kategoriIds[0])?.colorBorder"
             />
             <template v-for="j in uniqueJadwalsForGroup(l, g.kategoriIds)" :key="`${g.publicName}-${j.tanggal}`">
               <span class="text-[10px] text-[#6B7280] flex items-center gap-1">
@@ -351,7 +365,7 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
     </div>
 
     <!-- Lomba Modal -->
-    <LombaModal v-if="creating || editing" :editing="editing" :kats="kats" :next-urutan="(items.length || 0) + 1" @close="closeModal" @save="saveLomba" />
+    <LombaModal v-if="creating || editing" :editing="editing" :kats="kats" :next-urutan="(items.length || 0) + 1" :saving="savingModal" @close="closeModal" @save="saveLomba" />
   </AdminShell>
 </template>
 

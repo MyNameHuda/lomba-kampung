@@ -21,6 +21,11 @@ async function submit() {
       body: { password: password.value },
       credentials: "include",
     });
+    const authState = useState<{ ok: boolean; checkedAt: number }>("admin:auth", () => ({
+      ok: false,
+      checkedAt: 0,
+    }));
+    authState.value = { ok: true, checkedAt: Date.now() };
     await navigateTo("/admin");
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; statusMessage?: string };

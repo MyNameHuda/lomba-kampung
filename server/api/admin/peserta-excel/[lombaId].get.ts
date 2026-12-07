@@ -12,13 +12,13 @@ import { getLombaById } from "~~/server/utils/db/lomba";
 import { getKategori } from "~~/server/utils/db/kategori";
 import { getPendaftarByLomba } from "~~/server/utils/db/pendaftar";
 import { type Kategori, type Lomba } from "~~/server/utils/db/types";
-import { toPesertaRow, sortRows, styleSheet, LOMBA_SHEET_SORT } from "~~/server/utils/excel-sort";
+import { toPesertaRow, sortRows, styleSheet, safeSheetName, LOMBA_SHEET_SORT } from "~~/server/utils/excel-sort";
 import type { PesertaRow } from "~~/server/utils/excel-sort";
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event);
   const id = Number(getRouterParam(event, "lombaId"));
-  if (!Number.isFinite(id) || id <= 0) {
+  if (!Number.isInteger(id) || id <= 0) {
     throw createError({ statusCode: 400, statusMessage: "lombaId tidak valid" });
   }
   try {
@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
     rows.sort((a, b) => sortRows(a, b, LOMBA_SHEET_SORT));
     rows.forEach((r, i) => (r.no = i + 1));
 
-    const ws = wb.addWorksheet(lomba.nama.slice(0, 28));
+    const ws = wb.addWorksheet(safeSheetName(lomba.nama, new Set()));
     ws.columns = [
       { header: "No", key: "no", width: 6 },
       { header: "Kategori", key: "kategori", width: 16 },
@@ -68,16 +68,19 @@ export default defineEventHandler(async (event) => {
     styleSheet(ws);
 
     const buf = await wb.xlsx.writeBuffer();
+    const safeFileSlug =
+      lomba.nama.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "") || `lomba-${id}`;
+    setHeader(event, "Cache-Control", "no-store, private");
     setHeader(event, "Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     setHeader(
       event,
       "Content-Disposition",
-      `attachment; filename="${lomba.nama.replace(/[^a-zA-Z0-9]+/g, "-")}-peserta.xlsx"`
+      `attachment; filename="${safeFileSlug}-peserta.xlsx"`
     );
     return buf;
   } catch (e) {
     if (e && typeof e === "object" && "statusCode" in e) throw e;
-    const msg = e instanceof Error ? e.message : "Gagal membuat Excel";
-    throw createError({ statusCode: 500, statusMessage: msg });
+    console.error("[peserta-excel/lombaId]", e);
+    throw createError({ statusCode: 500, statusMessage: "Gagal membuat Excel" });
   }
 });

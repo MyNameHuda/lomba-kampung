@@ -17,11 +17,13 @@ const stats = computed(() => data.value?.stats);
 const recent = computed(() => data.value?.recent ?? []);
 const lombaWithCount = computed(() => data.value?.lombaWithCount ?? []);
 
+const appName = computed(() => data.value?.cfg?.appName || "Lomba Kampung");
 const kampungName = computed(() => data.value?.cfg?.kampungName || "Kampung Kadu Jaya");
 
-// Welcome line — Indonesian long date
+// Welcome line — Indonesian long date pinned to Asia/Jakarta (prevents SSR/client date mismatch)
 const greetingDate = computed(() =>
   new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -39,12 +41,13 @@ const hadirPct = computed(() => {
   return Math.round((stats.value.hadir / stats.value.disetujui) * 100);
 });
 
-// Lomba lookup by id (for the Lomba column in recent pendaftar)
-const lombaById = (id: number) => lombaWithCount.value.find((l) => l.id === id);
+// O(1) Lomba lookup map (replaces repeated O(L) linear .find() inside template loops)
+const lombaMap = computed(() => new Map(lombaWithCount.value.map((l) => [l.id, l] as const)));
+const lombaById = (id: number) => lombaMap.value.get(id);
 </script>
 
 <template>
-  <AdminShell title="Dashboard" breadcrumb="Dashboard" active-nav="/admin" app-name="Lomba Kampung" :kampung-name="kampungName">
+  <AdminShell title="Dashboard" breadcrumb="Dashboard" active-nav="/admin" :app-name="appName" :kampung-name="kampungName">
     <!-- Welcome row -->
     <div class="mb-4 flex items-baseline justify-between flex-wrap gap-2">
       <div>

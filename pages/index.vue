@@ -17,13 +17,24 @@ const { data } = await useFetch<{
   lomba: LombaSlim[];
   kategori: KategoriSlim[];
   cfg: { appName: string; kampungName: string; tahunAktif: string };
-  isAdmin: boolean;
-}>("/api/public/home", { credentials: "include" });
+}>("/api/public/home");
 
 const lomba = computed<LombaSlim[]>(() => (data.value?.lomba ?? []) as LombaSlim[]);
 const kats = computed<KategoriSlim[]>(() => (data.value?.kategori ?? []) as KategoriSlim[]);
 const cfg = computed(() => data.value?.cfg);
-const isAdmin = computed(() => data.value?.isAdmin ?? false);
+// Checked client-side on mount so /api/public/home stays 100% CDN-cacheable
+// without risking cross-user edge cache poisoning.
+const isAdmin = ref(false);
+onMounted(async () => {
+  try {
+    const res = await $fetch<{ isAdmin: boolean }>("/api/admin/check-session", {
+      credentials: "include",
+    });
+    isAdmin.value = !!res?.isAdmin;
+  } catch {
+    isAdmin.value = false;
+  }
+});
 
 const activeKat = ref<string | null>(null);
 const search = ref("");
@@ -141,18 +152,13 @@ function earliestJadwal(l: LombaSlim, kategoriIds: string[]) {
   );
 }
 
-// Count-up animation — animates a ref from previous value to the source
-// ref's current value with ease-out cubic. Used for the hero stat pills
-// ("N lomba", "N pendaftar") so the page feels alive on load instead of
-// dropping the final number in cold.
+// Count-up animation — initializes to source value so SSR and client initial
+// hydration match cleanly, then animates on client mount / updates.
 function useCountUp(source: Ref<number>, durationMs = 900) {
-  const current = ref(0);
+  const current = ref(source.value);
   let rafId: number | null = null;
 
   function animate(from: number, to: number) {
-    // Skip RAF entirely during SSR — requestAnimationFrame only exists in
-    // browsers. Snap to final value so the rendered HTML has the correct
-    // number; the client will re-run the watcher and animate from there.
     if (typeof window === "undefined") {
       current.value = to;
       return;
@@ -173,11 +179,13 @@ function useCountUp(source: Ref<number>, durationMs = 900) {
     rafId = requestAnimationFrame(tick);
   }
 
-  watch(
-    source,
-    (val, prev) => animate(prev ?? 0, val),
-    { immediate: true }
-  );
+  onMounted(() => {
+    if (source.value > 0) animate(0, source.value);
+  });
+
+  watch(source, (val, prev) => {
+    animate(prev ?? 0, val);
+  });
 
   onBeforeUnmount(() => {
     if (rafId != null) cancelAnimationFrame(rafId);
@@ -398,7 +406,7 @@ const displayedPesertaCount = useCountUp(computed(() => totalPeserta.value));
                 <span v-if="earliestJadwal(l, kategoriIds)" class="text-[10px] text-[#6B7280] flex items-center gap-1">
                   <i class="far fa-calendar text-[10px] text-primary" />
                   <span class="font-semibold text-[#374151]">{{ formatTanggalLomba(earliestJadwal(l, kategoriIds)!.tanggal, 'short') }}</span>
-                  <span class="text-[#9CA3AF]">· {{ earliestJadwal(l, kategoriIds)!.jam }}</span>
+                  <span v-if="earliestJadwal(l, kategoriIds)!.jam" class="text-[#9CA3AF]">· {{ earliestJadwal(l, kategoriIds)!.jam }}</span>
                 </span>
                 <span v-else class="text-[10px] text-[#9CA3AF] italic">Belum dijadwalkan</span>
               </div>

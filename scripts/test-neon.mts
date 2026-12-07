@@ -24,10 +24,10 @@ if (!process.env.NUXT_DATABASE_URL) {
 }
 
 // Production DB code — same modules Nuxt server uses under the hood
-import { all, get } from "../server/utils/db/client.ts";
-import { getLomba } from "../server/utils/db/lomba.ts";
-import { getKategori } from "../server/utils/db/kategori.ts";
-import { getSettings } from "../server/utils/db/settings.ts";
+import { all, get } from "../server/utils/db/client";
+import { getLomba } from "../server/utils/db/lomba";
+import { getKategori } from "../server/utils/db/kategori";
+import { getSettings } from "../server/utils/db/settings";
 
 let failures = 0;
 const check = (label: string, ok: boolean, detail = "") => {
@@ -82,7 +82,7 @@ try {
   }
 
   const cfg = await getSettings();
-  check(`getSettings() returned object`, cfg && typeof cfg === "object", JSON.stringify(cfg));
+  check(`getSettings() returned object`, Boolean(cfg && typeof cfg === "object"), JSON.stringify(cfg));
 } catch (e) {
   console.error("✗ Production code path threw:", e);
   failures++;

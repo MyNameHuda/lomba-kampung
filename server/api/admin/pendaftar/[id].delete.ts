@@ -1,14 +1,12 @@
-import { defineEventHandler, createError, getRouterParam } from "h3";
+import { defineEventHandler, getRouterParam } from "h3";
 // DELETE /api/admin/pendaftar/[id]
 import { requireAuth } from "~~/server/utils/auth";
+import { parsePositiveInt } from "~~/server/utils/validation";
 import { deletePendaftar } from "~~/server/utils/db/pendaftar";
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event);
-  const id = Number(getRouterParam(event, "id"));
-  if (!Number.isFinite(id) || id <= 0) {
-    throw createError({ statusCode: 400, statusMessage: "id tidak valid" });
-  }
+  const id = parsePositiveInt(getRouterParam(event, "id"), "id");
   await deletePendaftar(id);
   return { ok: true };
 });
