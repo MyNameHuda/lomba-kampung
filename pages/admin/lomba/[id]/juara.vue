@@ -108,9 +108,9 @@ const kualGroups = computed(() => {
   if (!currentSection.value) return [];
   const p = currentSection.value.pendaftar.filter(matchesSearch);
   return [
-    { key: "pending", label: "Belum Ditentukan", icon: "fa-hourglass-half", color: "#4B5563", border: hexToRgba("#6B7280", 0.3), bg: hexToRgba("#6B7280", 0.04), headerBg: hexToRgba("#6B7280", 0.1), items: p.filter((x: any) => x.isFinalist === null) },
-    { key: "lolos", label: "Lolos Kualifikasi", icon: "fa-circle-check", color: "#15803D", border: hexToRgba("#15803D", 0.3), bg: hexToRgba("#15803D", 0.04), headerBg: hexToRgba("#15803D", 0.1), items: p.filter((x: any) => x.isFinalist === 1) },
-    { key: "gugur", label: "Gugur", icon: "fa-circle-xmark", color: "#991B1B", border: hexToRgba("#991B1B", 0.3), bg: hexToRgba("#991B1B", 0.04), headerBg: hexToRgba("#991B1B", 0.1), items: p.filter((x: any) => x.isFinalist === 0) },
+    { key: "pending", label: "Belum Ditentukan", icon: "fa-hourglass-half", color: "#475B53", border: hexToRgba("#5A6E66", 0.3), bg: hexToRgba("#5A6E66", 0.04), headerBg: hexToRgba("#5A6E66", 0.1), items: p.filter((x: any) => x.isFinalist === null) },
+    { key: "lolos", label: "Lolos Kualifikasi", icon: "fa-circle-check", color: "#0B4F3A", border: hexToRgba("#0B4F3A", 0.3), bg: hexToRgba("#0B4F3A", 0.04), headerBg: hexToRgba("#0B4F3A", 0.1), items: p.filter((x: any) => x.isFinalist === 1) },
+    { key: "gugur", label: "Gugur", icon: "fa-circle-xmark", color: "#C8321A", border: hexToRgba("#C8321A", 0.3), bg: hexToRgba("#C8321A", 0.04), headerBg: hexToRgba("#C8321A", 0.1), items: p.filter((x: any) => x.isFinalist === 0) },
   ];
 });
 
@@ -118,9 +118,9 @@ const semiGroups = computed(() => {
   if (!currentSection.value) return [];
   const p = currentSection.value.pendaftar.filter((x: any) => x.isFinalist === 1 && matchesSearch(x));
   return [
-    { key: "pending", label: "Belum Ditentukan", icon: "fa-hourglass-half", color: "#4B5563", border: hexToRgba("#6B7280", 0.3), bg: hexToRgba("#6B7280", 0.04), headerBg: hexToRgba("#6B7280", 0.1), items: p.filter((x: any) => x.isSemiFinalist === null) },
-    { key: "lolos", label: "Lolos ke Final", icon: "fa-circle-check", color: "#15803D", border: hexToRgba("#15803D", 0.3), bg: hexToRgba("#15803D", 0.04), headerBg: hexToRgba("#15803D", 0.1), items: p.filter((x: any) => x.isSemiFinalist === 1) },
-    { key: "gugur", label: "Gugur di Semi Final", icon: "fa-circle-xmark", color: "#991B1B", border: hexToRgba("#991B1B", 0.3), bg: hexToRgba("#991B1B", 0.04), headerBg: hexToRgba("#991B1B", 0.1), items: p.filter((x: any) => x.isSemiFinalist === 0) },
+    { key: "pending", label: "Belum Ditentukan", icon: "fa-hourglass-half", color: "#475B53", border: hexToRgba("#5A6E66", 0.3), bg: hexToRgba("#5A6E66", 0.04), headerBg: hexToRgba("#5A6E66", 0.1), items: p.filter((x: any) => x.isSemiFinalist === null) },
+    { key: "lolos", label: "Lolos ke Final", icon: "fa-circle-check", color: "#0B4F3A", border: hexToRgba("#0B4F3A", 0.3), bg: hexToRgba("#0B4F3A", 0.04), headerBg: hexToRgba("#0B4F3A", 0.1), items: p.filter((x: any) => x.isSemiFinalist === 1) },
+    { key: "gugur", label: "Gugur di Semi Final", icon: "fa-circle-xmark", color: "#C8321A", border: hexToRgba("#C8321A", 0.3), bg: hexToRgba("#C8321A", 0.04), headerBg: hexToRgba("#C8321A", 0.1), items: p.filter((x: any) => x.isSemiFinalist === 0) },
   ];
 });
 
@@ -131,8 +131,8 @@ const finalGroups = computed(() => {
   const gugurLabel = is3Fase ? "Gugur di Semi Final" : "Gugur di Kualifikasi";
   const all = currentSection.value.pendaftar.filter(matchesSearch);
   return [
-    { key: "eligible", label: "Kandidat Juara (Final)", icon: "fa-trophy", color: "#B45309", border: hexToRgba("#B45309", 0.32), bg: hexToRgba("#B45309", 0.04), headerBg: hexToRgba("#B45309", 0.1), items: all.filter((x: any) => x[gateKey] === 1) },
-    { key: "gugur", label: gugurLabel, icon: "fa-circle-xmark", color: "#991B1B", border: hexToRgba("#991B1B", 0.28), bg: hexToRgba("#991B1B", 0.03), headerBg: hexToRgba("#991B1B", 0.08), items: all.filter((x: any) => x[gateKey] === 0) },
+    { key: "eligible", label: "Kandidat Juara (Final)", icon: "fa-trophy", color: "#9A5804", border: hexToRgba("#9A5804", 0.32), bg: hexToRgba("#F4B63D", 0.06), headerBg: hexToRgba("#F4B63D", 0.16), items: all.filter((x: any) => x[gateKey] === 1) },
+    { key: "gugur", label: gugurLabel, icon: "fa-circle-xmark", color: "#C8321A", border: hexToRgba("#C8321A", 0.28), bg: hexToRgba("#C8321A", 0.03), headerBg: hexToRgba("#C8321A", 0.08), items: all.filter((x: any) => x[gateKey] === 0) },
   ];
 });
 
@@ -498,7 +498,7 @@ async function bukaKembaliLomba() {
       </span>
       <span
         v-if="faseEnabled"
-        class="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]"
+        class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full bg-[#E7F6F8] text-[#0E6B74] border border-[#B9E2E8]"
       >
         <i class="fas fa-sitemap text-[10px]" aria-hidden="true" /> 3 Fase
       </span>
@@ -512,21 +512,23 @@ async function bukaKembaliLomba() {
       @retry="() => refresh()"
     />
 
-    <div v-else-if="!state || !state.sections || state.sections.length === 0" class="card p-8 text-center">
-      <i class="fas fa-list text-4xl text-[#CBD5E1] mb-2 block" aria-hidden="true" />
-      <strong class="block text-[#111827] text-base">Lomba belum punya kategori</strong>
-      <p class="text-xs text-[#4B5563] mt-1">Tambahkan kategori di Manajemen Lomba terlebih dahulu untuk mulai memilih Juara.</p>
+    <div v-else-if="!state || !state.sections || state.sections.length === 0" class="card p-10 text-center">
+      <div class="w-16 h-16 rounded-2xl bg-[#EBF2EE] text-[#0B4F3A] mx-auto mb-3.5 flex items-center justify-center text-2xl" aria-hidden="true">
+        <i class="fas fa-list" />
+      </div>
+      <strong class="block text-[#11221C] text-base">Lomba belum punya kategori</strong>
+      <p class="text-xs text-[#475B53] mt-1">Tambahkan kategori di Manajemen Lomba terlebih dahulu untuk mulai memilih Juara.</p>
       <NuxtLink to="/admin/lomba" class="btn btn-secondary btn-sm mt-4 inline-flex no-underline">
         <i class="fas fa-arrow-left" aria-hidden="true" /> Kembali ke Manajemen Lomba
       </NuxtLink>
     </div>
 
     <template v-else>
-      <!-- Accessible Kategori Tabs with Readiness Indicator -->
+      <!-- Accessible Kategori Tabs with Readiness Indicator (Zamrud Capsules) -->
       <div
         role="tablist"
         aria-label="Kategori lomba"
-        class="flex gap-2 mb-4 overflow-x-auto no-scrollbar pb-1"
+        class="flex gap-2 mb-5 overflow-x-auto no-scrollbar pb-1"
       >
         <button
           v-for="sec in state.sections"
@@ -534,11 +536,11 @@ async function bukaKembaliLomba() {
           type="button"
           role="tab"
           :aria-selected="activeTab === sec.kategoriId"
-          class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all min-h-[40px]"
+          class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold border transition-all min-h-[40px]"
           :class="
             activeTab === sec.kategoriId
-              ? 'bg-primary border-primary text-white shadow-sm'
-              : 'bg-white border-[#D8DDE6] text-[#4B5563] hover:border-primary/60 hover:text-primary'
+              ? 'bg-[#0B4F3A] border-[#0B4F3A] text-white shadow-sm'
+              : 'bg-white border-[#D6E2DC] text-[#475B53] hover:border-[#0B4F3A] hover:text-[#0B4F3A]'
           "
           @click="activeTab = sec.kategoriId"
         >
@@ -546,8 +548,8 @@ async function bukaKembaliLomba() {
           <span>{{ sec.kategoriNama }}</span>
           <span
             :class="[
-              'text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums',
-              activeTab === sec.kategoriId ? 'bg-white/25 text-white' : 'bg-[#F3F4F6] text-[#374151]',
+              'text-[10px] font-semibold px-2 py-0.5 rounded-full tabular-nums',
+              activeTab === sec.kategoriId ? 'bg-white/20 text-white' : 'bg-[#EBF2EE] text-[#475B53]',
             ]"
           >
             {{ sec.pendaftar.length }}
@@ -555,30 +557,30 @@ async function bukaKembaliLomba() {
           <i
             v-if="sectionIsReady(sec)"
             class="fas fa-circle-check text-xs"
-            :class="activeTab === sec.kategoriId ? 'text-[#DCFCE7]' : 'text-[#15803D]'"
+            :class="activeTab === sec.kategoriId ? 'text-[#F4B63D]' : 'text-[#0B4F3A]'"
             title="Juara 1 & 2 sudah dipilih"
             aria-hidden="true"
           />
         </button>
       </div>
 
-      <!-- Unified Section Card (Header + Search + Phase Content inside .juara-section!) -->
-      <div v-if="currentSection" class="juara-section shadow-sm">
+      <!-- Unified Section Card -->
+      <div v-if="currentSection" class="juara-section">
         <div class="juara-section-header">
           <div
             class="juara-section-icon border"
             :style="{
               background: currentSection.kategoriColorBg,
               color: pickReadableText(currentSection.kategoriColorBg, currentSection.kategoriColorText),
-              borderColor: currentSection.kategoriColorBorder || '#E5E7EB',
+              borderColor: currentSection.kategoriColorBorder || '#D6E2DC',
             }"
             aria-hidden="true"
           >
             <i :class="['fas', currentSection.kategoriIcon]" />
           </div>
           <div class="flex-1 min-w-0">
-            <h2 class="font-extrabold text-[15px] text-[#111827] leading-tight">{{ currentSection.kategoriNama }}</h2>
-            <div class="text-xs text-[#4B5563]">{{ currentSection.ageRange }} · {{ currentSection.pendaftar.length }} peserta</div>
+            <h2 class="font-semibold text-[15px] text-[#11221C] leading-tight">{{ currentSection.kategoriNama }}</h2>
+            <div class="text-xs text-[#475B53]">{{ currentSection.ageRange }} · {{ currentSection.pendaftar.length }} peserta</div>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="juara-status-pill" :class="liveKualStatus.readyToTutup ? 'ready' : 'pending'">
@@ -608,19 +610,19 @@ async function bukaKembaliLomba() {
         <!-- Phase Banner -->
         <div
           v-if="getPhase(currentSection) === 'kual'"
-          class="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-3 flex items-center justify-between flex-wrap gap-2.5"
+          class="bg-[#FEF6E4] border-b border-[#F4D58D] px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-2.5"
         >
-          <div class="text-xs text-[#92400E]">
-            <i class="fas fa-hourglass-half mr-1" aria-hidden="true" />
+          <div class="text-xs text-[#9A5804]">
+            <i class="fas fa-hourglass-half mr-1.5" aria-hidden="true" />
             <strong>Babak Kualifikasi:</strong> Tandai setiap peserta Lolos atau Gugur, lalu tutup kualifikasi untuk lanjut.
           </div>
           <div v-if="!isLocked" class="flex items-center gap-2 flex-wrap">
-            <span v-if="liveKualStatus.pending > 0" class="text-xs font-semibold text-[#92400E]">
+            <span v-if="liveKualStatus.pending > 0" class="text-xs font-semibold text-[#9A5804]">
               {{ liveKualStatus.pending }} belum ditentukan
             </span>
             <button
               type="button"
-              class="btn btn-sm bg-[#92400E] hover:bg-[#78350F] text-white"
+              class="btn btn-sm bg-[#9A5804] hover:bg-[#7A4403] text-white"
               :disabled="!liveKualStatus.readyToTutup || busyAction === 'tutup-kual-' + currentSection.kategoriId"
               @click="tutupKual(currentSection.kategoriId)"
             >
@@ -636,14 +638,14 @@ async function bukaKembaliLomba() {
 
         <div
           v-else-if="getPhase(currentSection) === 'semi' && faseEnabled"
-          class="bg-[#EFF6FF] border-b border-[#BFDBFE] px-4 py-3 flex items-center justify-between flex-wrap gap-2.5"
+          class="bg-[#E7F6F8] border-b border-[#B9E2E8] px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-2.5"
         >
-          <div class="text-xs text-[#1E40AF]">
-            <i class="fas fa-sitemap mr-1" aria-hidden="true" />
+          <div class="text-xs text-[#0E6B74]">
+            <i class="fas fa-sitemap mr-1.5" aria-hidden="true" />
             <strong>Babak Semi Final:</strong> Tentukan peserta yang lolos ke Final.
           </div>
           <div v-if="!isLocked" class="flex items-center gap-2 flex-wrap">
-            <span v-if="liveSemiStatus.pending > 0" class="text-xs font-semibold text-[#1E40AF]">
+            <span v-if="liveSemiStatus.pending > 0" class="text-xs font-semibold text-[#0E6B74]">
               {{ liveSemiStatus.pending }} belum ditentukan
             </span>
             <button
@@ -656,7 +658,7 @@ async function bukaKembaliLomba() {
             </button>
             <button
               type="button"
-              class="btn btn-sm bg-[#1E40AF] hover:bg-[#1E3A8A] text-white"
+              class="btn btn-sm bg-[#0E6B74] hover:bg-[#095159] text-white"
               :disabled="!liveSemiStatus.readyToTutup || busyAction === 'tutup-semi-' + currentSection.kategoriId"
               @click="tutupSemi(currentSection.kategoriId)"
             >
@@ -672,10 +674,10 @@ async function bukaKembaliLomba() {
 
         <div
           v-else
-          class="bg-[#F0FDF4] border-b border-[#BBF7D0] px-4 py-3 flex items-center justify-between flex-wrap gap-2.5"
+          class="bg-[#E3F2EC] border-b border-[#B4DCCB] px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-2.5"
         >
-          <div class="text-xs text-[#166534]">
-            <i class="fas fa-trophy mr-1" aria-hidden="true" />
+          <div class="text-xs text-[#0B4F3A]">
+            <i class="fas fa-trophy mr-1.5" aria-hidden="true" />
             <strong>Babak Final:</strong> Pilih Juara 1, 2, dan 3 dari daftar kandidat di bawah.
           </div>
           <button
@@ -699,34 +701,34 @@ async function bukaKembaliLomba() {
         </div>
 
         <!-- Inner Padded Body -->
-        <div class="p-3 sm:p-4 space-y-3.5">
-          <!-- Final Podium Summary Strip -->
+        <div class="p-4 sm:p-5 space-y-4">
+          <!-- Final Podium Live Preview (Concept B 3-Column Tinted Strip) -->
           <div
             v-if="getPhase(currentSection) === 'final'"
-            class="grid grid-cols-1 sm:grid-cols-3 gap-2"
+            class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
           >
             <div
               v-for="rank in ([1, 2, 3] as const)"
               :key="rank"
-              class="rounded-xl px-3 py-2.5 border flex items-center gap-2.5"
+              class="rounded-2xl px-3.5 py-3 border flex items-center gap-3 transition-colors"
               :class="
                 currentPodium[rank]
                   ? rank === 1
-                    ? 'bg-[#FFFBEB] border-[#FCD34D]'
+                    ? 'bg-[#FEF6E4] border-[#F4B63D]'
                     : rank === 2
-                      ? 'bg-[#F8FAFC] border-[#CBD5E1]'
-                      : 'bg-[#FFF7ED] border-[#FDBA74]'
-                  : 'bg-[#F9FAFB] border-dashed border-[#D8DDE6]'
+                      ? 'bg-[#E7F6F8] border-[#8FCED4]'
+                      : 'bg-[#FDF0EC] border-[#EAB8AC]'
+                  : 'bg-[#F5F8F6] border-dashed border-[#D6E2DC]'
               "
             >
-              <span class="text-xl leading-none flex-shrink-0" aria-hidden="true">
+              <span class="text-2xl leading-none flex-shrink-0" aria-hidden="true">
                 {{ rank === 1 ? "🥇" : rank === 2 ? "🥈" : "🥉" }}
               </span>
               <div class="min-w-0 flex-1">
-                <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#4B5563]">
+                <div class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5A6E66]">
                   Juara {{ rank }} {{ rank <= 2 ? "*" : "(opsional)" }}
                 </div>
-                <div class="text-xs font-extrabold truncate" :class="currentPodium[rank] ? 'text-[#111827]' : 'text-[#6B7280] font-medium'">
+                <div class="text-xs font-semibold truncate mt-0.5" :class="currentPodium[rank] ? 'text-[#11221C]' : 'text-[#5A6E66] font-normal'">
                   {{ currentPodium[rank]?.nama || "Belum dipilih" }}
                 </div>
               </div>
@@ -735,19 +737,19 @@ async function bukaKembaliLomba() {
 
           <!-- Search Participant Input -->
           <div v-if="currentSection.pendaftar.length > 5" class="relative">
-            <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] text-xs" aria-hidden="true" />
+            <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5A6E66] text-xs" aria-hidden="true" />
             <input
               v-model="search"
               type="search"
               aria-label="Cari peserta di kategori ini"
               placeholder="Cari nama peserta di kategori ini..."
-              class="input !py-2 !pl-9 !pr-9 text-xs"
+              class="input !rounded-full !py-2 !pl-9 !pr-9 text-xs"
             />
             <button
               v-if="search"
               type="button"
               aria-label="Bersihkan pencarian"
-              class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full hover:bg-[#F3F4F6] text-[#6B7280] flex items-center justify-center"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full hover:bg-[#EBF2EE] text-[#5A6E66] flex items-center justify-center"
               @click="search = ''"
             >
               <i class="fas fa-xmark text-xs" aria-hidden="true" />
@@ -756,8 +758,8 @@ async function bukaKembaliLomba() {
 
           <!-- Empty phase / empty search state -->
           <div v-if="!currentPhaseHasItems" class="juara-empty justify-center py-8 flex-col text-center">
-            <i class="fas fa-users-slash text-3xl text-[#CBD5E1]" aria-hidden="true" />
-            <div class="text-sm font-bold text-[#374151]">
+            <i class="fas fa-users-slash text-3xl text-[#B8CBC1]" aria-hidden="true" />
+            <div class="text-sm font-semibold text-[#11221C]">
               {{ search ? "Tidak ada peserta yang cocok" : "Belum ada peserta di babak ini" }}
             </div>
             <button v-if="search" type="button" class="btn btn-secondary btn-sm mt-1" @click="search = ''">
@@ -770,29 +772,29 @@ async function bukaKembaliLomba() {
             <template v-for="group in kualGroups" :key="group.key">
               <div
                 v-if="group.items.length > 0"
-                class="rounded-xl border overflow-hidden"
+                class="rounded-2xl border overflow-hidden"
                 :style="{ borderColor: group.border, backgroundColor: group.bg }"
               >
                 <div
-                  class="flex items-center justify-between gap-2 px-3.5 py-2 border-b"
+                  class="flex items-center justify-between gap-2 px-4 py-2.5 border-b"
                   :style="{ borderColor: group.border, backgroundColor: group.headerBg }"
                 >
                   <div class="flex items-center gap-2">
                     <i :class="['fas', group.icon, 'text-xs']" :style="{ color: group.color }" aria-hidden="true" />
-                    <span class="text-xs font-extrabold uppercase tracking-wider" :style="{ color: group.color }">
+                    <span class="text-xs font-semibold uppercase tracking-[0.06em]" :style="{ color: group.color }">
                       {{ group.label }}
                     </span>
                   </div>
                   <span
-                    class="text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums"
+                    class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full tabular-nums"
                     :style="{ color: group.color, backgroundColor: hexToRgba(group.color, 0.14) }"
                   >
                     {{ group.items.length }}
                   </span>
                 </div>
-                <div class="p-2 space-y-1.5">
-                  <div v-for="p in group.items" :key="p.id" class="juara-card bg-white rounded-lg border border-[#F1F5F9]">
-                    <div class="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white flex items-center justify-center font-bold text-xs flex-shrink-0" aria-hidden="true">
+                <div class="p-2.5 space-y-2">
+                  <div v-for="p in group.items" :key="p.id" class="juara-card">
+                    <div class="w-9 h-9 rounded-full bg-[#0B4F3A] text-white flex items-center justify-center font-semibold text-xs flex-shrink-0" aria-hidden="true">
                       {{ getInitials(p.nama) }}
                     </div>
                     <div class="flex-1 min-w-0">
@@ -803,7 +805,7 @@ async function bukaKembaliLomba() {
                       <button
                         v-if="p.isFinalist !== 1"
                         type="button"
-                        class="juara-btn bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#15803D] font-bold"
+                        class="juara-btn bg-[#E3F2EC] hover:bg-[#CBE7DC] text-[#0B4F3A] font-semibold"
                         :disabled="isLocked || busy === p.id"
                         :aria-label="`Loloskan ${p.nama}`"
                         @click="setFinalistStatus(p.id, 1)"
@@ -814,7 +816,7 @@ async function bukaKembaliLomba() {
                       <button
                         v-if="p.isFinalist !== 0"
                         type="button"
-                        class="juara-btn bg-[#FEE2E2] hover:bg-[#FECACA] text-[#991B1B] font-bold"
+                        class="juara-btn bg-[#FDF0EC] hover:bg-[#FADFD7] text-[#C8321A] font-semibold"
                         :disabled="isLocked || busy === p.id"
                         :aria-label="`Gugurkan ${p.nama}`"
                         @click="setFinalistStatus(p.id, 0)"
@@ -825,7 +827,7 @@ async function bukaKembaliLomba() {
                       <button
                         v-if="p.isFinalist !== null"
                         type="button"
-                        class="juara-btn bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#374151] font-semibold"
+                        class="juara-btn bg-[#EBF2EE] hover:bg-[#DCE7E1] text-[#475B53] font-semibold"
                         :disabled="isLocked || busy === p.id"
                         :aria-label="`Kembalikan ${p.nama} ke pending`"
                         title="Reset ke belum ditentukan"
@@ -846,29 +848,29 @@ async function bukaKembaliLomba() {
             <template v-for="group in semiGroups" :key="group.key">
               <div
                 v-if="group.items.length > 0"
-                class="rounded-xl border overflow-hidden"
+                class="rounded-2xl border overflow-hidden"
                 :style="{ borderColor: group.border, backgroundColor: group.bg }"
               >
                 <div
-                  class="flex items-center justify-between gap-2 px-3.5 py-2 border-b"
+                  class="flex items-center justify-between gap-2 px-4 py-2.5 border-b"
                   :style="{ borderColor: group.border, backgroundColor: group.headerBg }"
                 >
                   <div class="flex items-center gap-2">
                     <i :class="['fas', group.icon, 'text-xs']" :style="{ color: group.color }" aria-hidden="true" />
-                    <span class="text-xs font-extrabold uppercase tracking-wider" :style="{ color: group.color }">
+                    <span class="text-xs font-semibold uppercase tracking-[0.06em]" :style="{ color: group.color }">
                       {{ group.label }}
                     </span>
                   </div>
                   <span
-                    class="text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums"
+                    class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full tabular-nums"
                     :style="{ color: group.color, backgroundColor: hexToRgba(group.color, 0.14) }"
                   >
                     {{ group.items.length }}
                   </span>
                 </div>
-                <div class="p-2 space-y-1.5">
-                  <div v-for="p in group.items" :key="p.id" class="juara-card bg-white rounded-lg border border-[#F1F5F9]">
-                    <div class="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white flex items-center justify-center font-bold text-xs flex-shrink-0" aria-hidden="true">
+                <div class="p-2.5 space-y-2">
+                  <div v-for="p in group.items" :key="p.id" class="juara-card">
+                    <div class="w-9 h-9 rounded-full bg-[#0E6B74] text-white flex items-center justify-center font-semibold text-xs flex-shrink-0" aria-hidden="true">
                       {{ getInitials(p.nama) }}
                     </div>
                     <div class="flex-1 min-w-0">
@@ -879,7 +881,7 @@ async function bukaKembaliLomba() {
                       <button
                         v-if="p.isSemiFinalist !== 1"
                         type="button"
-                        class="juara-btn bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#15803D] font-bold"
+                        class="juara-btn bg-[#E3F2EC] hover:bg-[#CBE7DC] text-[#0B4F3A] font-semibold"
                         :disabled="isLocked || busy === p.id"
                         :aria-label="`Loloskan ${p.nama} ke Final`"
                         @click="setSemiFinalistStatus(p.id, 1)"
@@ -890,7 +892,7 @@ async function bukaKembaliLomba() {
                       <button
                         v-if="p.isSemiFinalist !== 0"
                         type="button"
-                        class="juara-btn bg-[#FEE2E2] hover:bg-[#FECACA] text-[#991B1B] font-bold"
+                        class="juara-btn bg-[#FDF0EC] hover:bg-[#FADFD7] text-[#C8321A] font-semibold"
                         :disabled="isLocked || busy === p.id"
                         :aria-label="`Gugurkan ${p.nama} di Semi Final`"
                         @click="setSemiFinalistStatus(p.id, 0)"
@@ -901,7 +903,7 @@ async function bukaKembaliLomba() {
                       <button
                         v-if="p.isSemiFinalist !== null"
                         type="button"
-                        class="juara-btn bg-[#F3F4F6] hover:bg-[#E5E7EB] text-[#374151] font-semibold"
+                        class="juara-btn bg-[#EBF2EE] hover:bg-[#DCE7E1] text-[#475B53] font-semibold"
                         :disabled="isLocked || busy === p.id"
                         :aria-label="`Kembalikan ${p.nama} ke pending`"
                         @click="setSemiFinalistStatus(p.id, null)"
@@ -921,36 +923,36 @@ async function bukaKembaliLomba() {
             <template v-for="group in finalGroups" :key="group.key">
               <div
                 v-if="group.items.length > 0"
-                class="rounded-xl border overflow-hidden"
+                class="rounded-2xl border overflow-hidden"
                 :style="{ borderColor: group.border, backgroundColor: group.bg }"
               >
                 <div
-                  class="flex items-center justify-between gap-2 px-3.5 py-2 border-b"
+                  class="flex items-center justify-between gap-2 px-4 py-2.5 border-b"
                   :style="{ borderColor: group.border, backgroundColor: group.headerBg }"
                 >
                   <div class="flex items-center gap-2">
                     <i :class="['fas', group.icon, 'text-xs']" :style="{ color: group.color }" aria-hidden="true" />
-                    <span class="text-xs font-extrabold uppercase tracking-wider" :style="{ color: group.color }">
+                    <span class="text-xs font-semibold uppercase tracking-[0.06em]" :style="{ color: group.color }">
                       {{ group.label }}
                     </span>
                   </div>
                   <span
-                    class="text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums"
+                    class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full tabular-nums"
                     :style="{ color: group.color, backgroundColor: hexToRgba(group.color, 0.14) }"
                   >
                     {{ group.items.length }}
                   </span>
                 </div>
-                <div class="p-2 space-y-1.5">
+                <div class="p-2.5 space-y-2">
                   <template v-for="p in group.items" :key="p.id">
                     <div
                       v-if="group.key === 'eligible'"
-                      :class="['juara-card bg-white rounded-lg border border-[#F1F5F9]', p.juaraRank ? 'is-juara-' + p.juaraRank : '']"
+                      :class="['juara-card', p.juaraRank ? 'is-juara-' + p.juaraRank : '']"
                     >
-                      <span v-if="p.juaraRank" class="juara-medal" aria-hidden="true">
+                      <span v-if="p.juaraRank" class="text-2xl leading-none flex-shrink-0" aria-hidden="true">
                         {{ p.juaraRank === 1 ? "🥇" : p.juaraRank === 2 ? "🥈" : "🥉" }}
                       </span>
-                      <div v-else class="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-primary-dark text-white flex items-center justify-center font-bold text-xs flex-shrink-0" aria-hidden="true">
+                      <div v-else class="w-9 h-9 rounded-full bg-[#0B4F3A] text-white flex items-center justify-center font-semibold text-xs flex-shrink-0" aria-hidden="true">
                         {{ getInitials(p.nama) }}
                       </div>
                       <div class="flex-1 min-w-0">
@@ -970,7 +972,7 @@ async function bukaKembaliLomba() {
                           @click="setRank(p.id, rank)"
                         >
                           <span class="rank-icon" aria-hidden="true">{{ rank === 1 ? "🥇" : rank === 2 ? "🥈" : "🥉" }}</span>
-                          <span class="rank-num">{{ rank }}</span>
+                          <span class="rank-num">Juara {{ rank }}</span>
                         </button>
                         <button
                           v-if="p.juaraRank"
@@ -986,8 +988,8 @@ async function bukaKembaliLomba() {
                       </div>
                     </div>
 
-                    <div v-else class="juara-card bg-white rounded-lg border border-[#F1F5F9]">
-                      <div class="w-9 h-9 rounded-full bg-[#FEE2E2] text-[#991B1B] flex items-center justify-center font-bold text-xs flex-shrink-0" aria-hidden="true">
+                    <div v-else class="juara-card">
+                      <div class="w-9 h-9 rounded-full bg-[#FDF0EC] text-[#C8321A] flex items-center justify-center font-semibold text-xs flex-shrink-0" aria-hidden="true">
                         {{ getInitials(p.nama) }}
                       </div>
                       <div class="flex-1 min-w-0">
@@ -1004,22 +1006,22 @@ async function bukaKembaliLomba() {
         </div>
       </div>
 
-      <!-- Selesaikan Lomba Card (with exact missing-category checklist!) -->
-      <div v-if="state && !isLocked" class="mt-5 card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <!-- Selesaikan Lomba Card -->
+      <div v-if="state && !isLocked" class="mt-5 card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex-1 min-w-0">
-          <h3 class="text-sm font-extrabold text-[#111827]">Selesaikan Perlombaan</h3>
-          <p v-if="liveAllReady" class="text-xs text-[#15803D] font-semibold mt-0.5">
+          <h3 class="text-sm font-semibold text-[#11221C]">Selesaikan Perlombaan</h3>
+          <p v-if="liveAllReady" class="text-xs text-[#0B4F3A] font-medium mt-0.5">
             <i class="fas fa-circle-check mr-1" aria-hidden="true" />
             Semua kategori sudah memiliki Juara 1 &amp; 2. Siap diumumkan ke publik!
           </p>
-          <p v-else class="text-xs text-[#92400E] mt-0.5">
+          <p v-else class="text-xs text-[#9A5804] mt-0.5">
             <i class="fas fa-circle-info mr-1" aria-hidden="true" />
             Belum lengkap Juara 1 &amp; 2 di: <strong>{{ missingReadinessNames.join(", ") }}</strong>
           </p>
         </div>
         <button
           type="button"
-          class="btn btn-primary btn-sm flex-shrink-0"
+          class="btn btn-emerald btn-sm flex-shrink-0"
           :disabled="!liveAllReady || busyAction === 'selesai'"
           @click="selesaikanLomba"
         >
@@ -1029,10 +1031,10 @@ async function bukaKembaliLomba() {
       </div>
 
       <!-- Buka Kembali Lomba Card -->
-      <div v-if="state && isLocked" class="mt-5 card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-amber-500">
+      <div v-if="state && isLocked" class="mt-5 card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-[#F4B63D] bg-[#FEF6E4]/45">
         <div class="flex-1 min-w-0">
-          <h3 class="text-sm font-extrabold text-[#111827]">Lomba Sudah Selesai &amp; Terkunci</h3>
-          <p class="text-xs text-[#4B5563] mt-0.5">
+          <h3 class="text-sm font-semibold text-[#11221C]">Lomba Sudah Selesai &amp; Terkunci</h3>
+          <p class="text-xs text-[#475B53] mt-0.5">
             Juara sudah tampil di halaman publik. Jika perlu revisi juara, buka kembali lomba untuk mengedit ulang.
           </p>
         </div>
@@ -1049,7 +1051,7 @@ async function bukaKembaliLomba() {
     </template>
   </AdminShell>
 
-  <!-- Hidden printable area for PNG export (includes JK column!) -->
+  <!-- Hidden printable area for PNG export (Zamrud Nusantara) -->
   <div
     v-if="hiddenPrintData"
     aria-hidden="true"
@@ -1097,32 +1099,32 @@ async function bukaKembaliLomba() {
 <style>
 .juara-print-card {
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  border-radius: 12px;
+  border: 1px solid #D6E2DC;
+  border-radius: 16px;
   overflow: hidden;
   width: 720px;
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  color: #1F2937;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  color: #11221C;
 }
 .juara-print-header {
-  background: linear-gradient(135deg, #D91B1B 0%, #9D1010 100%);
+  background: linear-gradient(135deg, #0B4F3A 0%, #063325 100%);
   padding: 20px 24px;
   display: flex; align-items: center; gap: 14px;
 }
 .juara-print-emoji { font-size: 32px; line-height: 1; flex-shrink: 0; }
-.juara-print-title { font-size: 24px; font-weight: 800; color: #FFFFFF; line-height: 1.15; margin: 0; }
+.juara-print-title { font-size: 24px; font-weight: 700; color: #FFFFFF; line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
 .juara-print-body { padding: 20px 24px 24px; }
-.juara-print-kategori { font-size: 14px; color: #111827; margin: 0 0 4px; font-weight: 700; }
-.juara-print-meta { font-size: 12px; color: #4B5563; margin: 0 0 16px; }
+.juara-print-kategori { font-size: 14px; color: #11221C; margin: 0 0 4px; font-weight: 600; }
+.juara-print-meta { font-size: 12px; color: #475B53; margin: 0 0 16px; }
 .juara-print-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 4px; }
-.juara-print-table th, .juara-print-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #E5E7EB; vertical-align: middle; }
-.juara-print-table thead th { background: #FEF2F2; color: #9D1010; font-weight: 800; font-size: 11px; text-transform: uppercase; border-bottom: 1.5px solid #FECACA; }
+.juara-print-table th, .juara-print-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #EBF2EE; vertical-align: middle; }
+.juara-print-table thead th { background: #EBF2EE; color: #0B4F3A; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1.5px solid #B4DCCB; }
 .juara-print-table tbody tr:last-child td { border-bottom: none; }
-.juara-print-table tbody tr:nth-child(even) td { background: #FAFAFA; }
+.juara-print-table tbody tr:nth-child(even) td { background: #F5F8F6; }
 .juara-print-th-no, .juara-print-td-no { width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
-.juara-print-th-jk, .juara-print-td-jk { width: 56px; text-align: center; font-weight: 700; }
+.juara-print-th-jk, .juara-print-td-jk { width: 56px; text-align: center; font-weight: 600; }
 .juara-print-th-umur, .juara-print-td-umur { width: 80px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.juara-print-td-nama { font-weight: 700; color: #111827; font-size: 13px; word-break: break-word; }
-.juara-print-empty { text-align: center; color: #6B7280; padding: 28px 14px; font-size: 13px; }
-.juara-print-footer { margin: 18px 0 0; padding-top: 12px; border-top: 1px dashed #E5E7EB; text-align: center; font-size: 11px; color: #6B7280; }
+.juara-print-td-nama { font-weight: 600; color: #11221C; font-size: 13px; word-break: break-word; }
+.juara-print-empty { text-align: center; color: #5A6E66; padding: 28px 14px; font-size: 13px; }
+.juara-print-footer { margin: 18px 0 0; padding-top: 12px; border-top: 1px dashed #D6E2DC; text-align: center; font-size: 11px; color: #5A6E66; }
 </style>

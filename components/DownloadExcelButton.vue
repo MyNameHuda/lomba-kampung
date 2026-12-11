@@ -86,7 +86,7 @@ async function trigger() {
     class="quick-tile info"
     @click="trigger"
   >
-    <div class="qicon text-[#1E40AF]" aria-hidden="true">
+    <div class="qicon text-[#0E6B74]" aria-hidden="true">
       <i v-if="busy" class="fas fa-spinner fa-spin" />
       <i v-else :class="iconClass" />
     </div>

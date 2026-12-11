@@ -11,31 +11,31 @@ const VARIANT_STYLE: Record<
 > = {
   success: {
     bg: "bg-white",
-    text: "text-[#14532D]",
-    icon: "fa-circle-check text-[#15803D]",
-    border: "border-[#BBF7D0]",
-    bar: "bg-[#15803D]",
+    text: "text-[#0B4F3A]",
+    icon: "fa-circle-check text-[#0B4F3A]",
+    border: "border-[#B4DCCB]",
+    bar: "bg-[#0B4F3A]",
   },
   error: {
     bg: "bg-white",
-    text: "text-[#7F1D1D]",
-    icon: "fa-circle-exclamation text-[#DC2626]",
-    border: "border-[#FECACA]",
-    bar: "bg-[#DC2626]",
+    text: "text-[#9A2411]",
+    icon: "fa-circle-exclamation text-[#C8321A]",
+    border: "border-[#F2C4B8]",
+    bar: "bg-[#C8321A]",
   },
   info: {
     bg: "bg-white",
-    text: "text-[#1E3A8A]",
-    icon: "fa-circle-info text-[#2563EB]",
-    border: "border-[#BFDBFE]",
-    bar: "bg-[#2563EB]",
+    text: "text-[#0E6B74]",
+    icon: "fa-circle-info text-[#0E6B74]",
+    border: "border-[#B9E2E8]",
+    bar: "bg-[#0E6B74]",
   },
   warning: {
     bg: "bg-white",
-    text: "text-[#78350F]",
-    icon: "fa-triangle-exclamation text-[#D97706]",
-    border: "border-[#FDE68A]",
-    bar: "bg-[#D97706]",
+    text: "text-[#9A5804]",
+    icon: "fa-triangle-exclamation text-[#9A5804]",
+    border: "border-[#F4D58D]",
+    bar: "bg-[#F4B63D]",
   },
 };
 
@@ -352,12 +352,12 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 .notify-confirm-icon-danger {
-  background: #FEE2E2;
-  color: #B91C1C;
+  background: #FDF0EC;
+  color: #C8321A;
 }
 .notify-confirm-icon-warn {
-  background: #FEF3C7;
-  color: #B45309;
+  background: #FEF6E4;
+  color: #9A5804;
 }
 .notify-confirm-content {
   flex: 1;
@@ -365,21 +365,21 @@ onBeforeUnmount(() => {
 }
 .notify-confirm-title {
   font-size: 16px;
-  font-weight: 800;
-  color: #111827;
+  font-weight: 600;
+  color: #11221C;
   margin: 0 0 6px;
 }
 .notify-confirm-message {
   font-size: 13px;
-  color: #4B5563;
+  color: #475B53;
   line-height: 1.55;
   white-space: pre-line;
   margin: 0;
 }
 .notify-confirm-actions {
   padding: 14px 20px;
-  background: #F9FAFB;
-  border-top: 1px solid #F1F5F9;
+  background: #F5F8F6;
+  border-top: 1px solid #D6E2DC;
   display: flex;
   gap: 10px;
   justify-content: flex-end;

@@ -65,14 +65,14 @@ interface KatGroup {
 }
 
 const GROUP_PALETTE = [
-  { barColor: "bg-blue-500", avatarBg: "bg-blue-100 text-blue-700", headerBg: "bg-blue-50" },
-  { barColor: "bg-green-500", avatarBg: "bg-green-100 text-green-700", headerBg: "bg-green-50" },
-  { barColor: "bg-orange-500", avatarBg: "bg-orange-100 text-orange-700", headerBg: "bg-orange-50" },
-  { barColor: "bg-pink-500", avatarBg: "bg-pink-100 text-pink-700", headerBg: "bg-pink-50" },
-  { barColor: "bg-purple-500", avatarBg: "bg-purple-100 text-purple-700", headerBg: "bg-purple-50" },
-  { barColor: "bg-cyan-500", avatarBg: "bg-cyan-100 text-cyan-700", headerBg: "bg-cyan-50" },
-  { barColor: "bg-amber-500", avatarBg: "bg-amber-100 text-amber-700", headerBg: "bg-amber-50" },
-  { barColor: "bg-emerald-500", avatarBg: "bg-emerald-100 text-emerald-700", headerBg: "bg-emerald-50" },
+  { barColor: "bg-[#0B4F3A]", avatarBg: "bg-[#E3F2EC] text-[#0B4F3A]", headerBg: "bg-[#E3F2EC]/55" },
+  { barColor: "bg-[#0E6B74]", avatarBg: "bg-[#E7F6F8] text-[#0E6B74]", headerBg: "bg-[#E7F6F8]/55" },
+  { barColor: "bg-[#9A5804]", avatarBg: "bg-[#FEF6E4] text-[#9A5804]", headerBg: "bg-[#FEF6E4]/65" },
+  { barColor: "bg-[#C8321A]", avatarBg: "bg-[#FDF0EC] text-[#C8321A]", headerBg: "bg-[#FDF0EC]/65" },
+  { barColor: "bg-[#063325]", avatarBg: "bg-[#EBF2EE] text-[#0B4F3A]", headerBg: "bg-[#EBF2EE]/75" },
+  { barColor: "bg-[#0E6B74]", avatarBg: "bg-[#E7F6F8] text-[#0E6B74]", headerBg: "bg-[#E7F6F8]/55" },
+  { barColor: "bg-[#9A5804]", avatarBg: "bg-[#FEF6E4] text-[#9A5804]", headerBg: "bg-[#FEF6E4]/65" },
+  { barColor: "bg-[#0B4F3A]", avatarBg: "bg-[#E3F2EC] text-[#0B4F3A]", headerBg: "bg-[#E3F2EC]/55" },
 ];
 
 const katGroups = computed<KatGroup[]>(() => {
@@ -499,52 +499,49 @@ async function runCopy() {
     <div v-else class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
       <!-- Left: form column -->
       <div class="lg:col-span-2 space-y-4">
-        <!-- Active lomba confirmation card -->
+        <!-- Active Target Lomba Card (Deep Zamrud Hero) -->
         <div
           v-if="selectedLomba"
           :key="selectedLomba.id"
-          class="rounded-2xl overflow-hidden border shadow-sm transition-all"
+          class="rounded-2xl overflow-hidden border transition-all"
           :class="[
             selectedLomba.status === 'aktif'
-              ? 'bg-gradient-to-br from-green-50 to-emerald-50/70 border-green-200'
+              ? 'bg-[#0B4F3A] border-[#063325] text-white'
               : selectedLomba.status === 'selesai'
-                ? 'bg-gradient-to-br from-slate-50 to-gray-50 border-slate-200'
-                : 'bg-gradient-to-br from-amber-50 to-yellow-50/70 border-amber-200',
+                ? 'bg-[#0E6B74] border-[#095159] text-white'
+                : 'bg-[#FEF6E4] border-[#F4B63D] text-[#11221C]',
           ]"
           role="status"
           aria-live="polite"
         >
-          <div
-            :class="[
-              'h-1.5',
-              selectedLomba.status === 'aktif'
-                ? 'bg-green-700'
-                : selectedLomba.status === 'selesai'
-                  ? 'bg-slate-600'
-                  : 'bg-amber-700',
-            ]"
-          />
-          <div class="p-4">
+          <div class="p-5">
             <div class="flex items-start gap-3">
-              <div class="text-3xl flex-shrink-0 leading-none mt-0.5" aria-hidden="true">
+              <div
+                class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0"
+                :class="selectedLomba.status === 'draft' ? 'bg-white border border-[#F4D58D]' : 'bg-white/10'"
+                aria-hidden="true"
+              >
                 {{ selectedLomba.emoji || "🎯" }}
               </div>
               <div class="flex-1 min-w-0">
-                <div class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide mb-0.5">
+                <div
+                  class="text-[10.5px] font-semibold uppercase tracking-[0.08em] mb-0.5"
+                  :class="selectedLomba.status === 'draft' ? 'text-[#9A5804]' : 'text-[#F4B63D]'"
+                >
                   Target Lomba Aktif
                 </div>
-                <div class="text-base sm:text-lg font-extrabold text-[#111827] leading-tight break-words">
+                <div class="text-base sm:text-lg font-semibold leading-tight break-words tracking-tight">
                   {{ selectedLomba.nama }}
                 </div>
               </div>
               <span
                 :class="[
-                  'px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider flex-shrink-0 flex items-center gap-1 text-white',
+                  'px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider flex-shrink-0 flex items-center gap-1',
                   selectedLomba.status === 'aktif'
-                    ? 'bg-green-700'
+                    ? 'bg-[#063325] text-[#F4B63D]'
                     : selectedLomba.status === 'selesai'
-                      ? 'bg-slate-600'
-                      : 'bg-amber-700',
+                      ? 'bg-white/15 text-white'
+                      : 'bg-[#9A5804] text-white',
                 ]"
               >
                 <i
@@ -562,62 +559,65 @@ async function runCopy() {
               </span>
             </div>
 
-            <div class="mt-3 pt-3 border-t border-black/5 flex items-center gap-x-4 gap-y-1 text-xs text-[#374151] flex-wrap">
+            <div
+              class="mt-4 pt-3.5 border-t flex items-center gap-x-4 gap-y-1 text-xs flex-wrap"
+              :class="selectedLomba.status === 'draft' ? 'border-[#F4D58D] text-[#475B53]' : 'border-white/15 text-[#D1FAE5]'"
+            >
               <span class="inline-flex items-center gap-1.5 tabular-nums">
-                <i class="fas fa-users text-[#6B7280]" aria-hidden="true" />
-                <strong class="text-[#111827]">{{ pesertaList.length }}</strong> peserta
+                <i class="fas fa-users opacity-80" aria-hidden="true" />
+                <strong :class="selectedLomba.status === 'draft' ? 'text-[#11221C]' : 'text-white'">{{ pesertaList.length }}</strong> peserta
               </span>
               <span class="inline-flex items-center gap-1.5 tabular-nums">
-                <i class="fas fa-tag text-[#6B7280]" aria-hidden="true" />
-                <strong class="text-[#111827]">{{ eligibleKats.length }}</strong> sub-kategori
+                <i class="fas fa-tag opacity-80" aria-hidden="true" />
+                <strong :class="selectedLomba.status === 'draft' ? 'text-[#11221C]' : 'text-white'">{{ eligibleKats.length }}</strong> sub-kategori
               </span>
             </div>
           </div>
         </div>
 
-        <div v-else class="rounded-2xl border-2 border-dashed border-[#D8DDE6] bg-white p-4">
-          <div class="flex items-center gap-3 text-[#4B5563]">
-            <div class="w-10 h-10 rounded-xl bg-[#F3F4F6] flex items-center justify-center flex-shrink-0" aria-hidden="true">
-              <i class="fas fa-arrow-down text-sm text-primary" />
+        <div v-else class="rounded-2xl border-2 border-dashed border-[#D6E2DC] bg-white p-4">
+          <div class="flex items-center gap-3 text-[#475B53]">
+            <div class="w-10 h-10 rounded-xl bg-[#E3F2EC] flex items-center justify-center flex-shrink-0" aria-hidden="true">
+              <i class="fas fa-arrow-down text-sm text-[#0B4F3A]" />
             </div>
             <div class="flex-1 min-w-0">
-              <div class="text-sm font-extrabold text-[#111827]">Pilih lomba dulu</div>
+              <div class="text-sm font-semibold text-[#11221C]">Pilih lomba dulu</div>
               <div class="text-xs">Buka kategori di bawah untuk mulai menambahkan peserta.</div>
             </div>
           </div>
         </div>
 
         <!-- Entry Form Card -->
-        <div class="card p-4 sm:p-5">
-          <h2 class="text-base font-extrabold text-[#111827] mb-0.5 flex items-center gap-2">
-            <i class="fas fa-user-plus text-primary text-sm" aria-hidden="true" />
+        <div class="card p-5">
+          <h2 class="text-base font-semibold text-[#11221C] mb-0.5 flex items-center gap-2">
+            <i class="fas fa-user-plus text-[#0B4F3A] text-sm" aria-hidden="true" />
             <span>Tambah Peserta Manual</span>
           </h2>
-          <p class="text-xs text-[#4B5563] mb-4">
-            Peserta langsung disetujui &amp; otomatis ditandai hadir. Field <span class="text-primary font-bold">*</span> wajib diisi.
+          <p class="text-xs text-[#475B53] mb-4">
+            Peserta langsung disetujui &amp; otomatis ditandai hadir. Field <span class="text-[#C8321A] font-semibold">*</span> wajib diisi.
           </p>
 
           <form class="space-y-4" @submit="submit">
             <!-- Accordion Lomba Picker -->
             <div>
               <span class="label">
-                <i class="fas fa-layer-group text-primary text-xs mr-1" aria-hidden="true" />
-                Pilih Kategori &amp; Lomba <span class="text-primary">*</span>
+                <i class="fas fa-layer-group text-[#0B4F3A] text-xs mr-1" aria-hidden="true" />
+                Pilih Kategori &amp; Lomba <span class="text-[#C8321A]">*</span>
               </span>
               <div class="space-y-2 mt-1.5">
                 <div
                   v-for="grp in katGroups"
                   :key="grp.key"
-                  class="rounded-xl border-2 overflow-hidden transition-all"
+                  class="rounded-2xl border overflow-hidden transition-all"
                   :class="[
-                    selectedKatGroup === grp.key ? 'border-primary shadow-sm' : 'border-[#E5E7EB] bg-white',
+                    selectedKatGroup === grp.key ? 'border-[#0B4F3A] ring-1 ring-[#0B4F3A]' : 'border-[#D6E2DC] bg-white',
                     lombaByKatGroup[grp.key].length === 0 && 'opacity-50',
                   ]"
                 >
                   <button
                     type="button"
                     class="w-full flex items-center gap-2.5 pr-3 text-left transition-colors disabled:cursor-not-allowed"
-                    :class="expandedGroup === grp.key ? grp.headerBg : 'bg-white hover:bg-[#F9FAFB]'"
+                    :class="expandedGroup === grp.key ? grp.headerBg : 'bg-white hover:bg-[#F5F8F6]'"
                     :disabled="lombaByKatGroup[grp.key].length === 0"
                     :aria-expanded="expandedGroup === grp.key"
                     :aria-controls="`acc-panel-${grp.key}`"
@@ -631,17 +631,17 @@ async function runCopy() {
                       <i :class="['fas', grp.icon]" />
                     </div>
                     <div class="flex-1 min-w-0 py-2.5">
-                      <div class="text-xs font-extrabold text-[#111827] uppercase tracking-wide truncate">
+                      <div class="text-xs font-semibold text-[#11221C] uppercase tracking-wide truncate">
                         {{ grp.label }}
                       </div>
-                      <div class="text-[11px] text-[#4B5563] truncate">{{ grp.ageRange }}</div>
+                      <div class="text-[11px] text-[#5A6E66] truncate">{{ grp.ageRange }}</div>
                     </div>
-                    <span class="text-[11px] font-bold text-[#374151] bg-white border border-[#E5E7EB] px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums">
+                    <span class="text-[11px] font-semibold text-[#475B53] bg-white border border-[#D6E2DC] px-2.5 py-0.5 rounded-full flex-shrink-0 tabular-nums">
                       {{ lombaByKatGroup[grp.key].length }}
                     </span>
                     <i
                       :class="[
-                        'fas fa-chevron-down text-[#4B5563] text-xs transition-transform duration-200 flex-shrink-0',
+                        'fas fa-chevron-down text-[#5A6E66] text-xs transition-transform duration-200 flex-shrink-0',
                         expandedGroup === grp.key ? 'rotate-180' : '',
                       ]"
                       aria-hidden="true"
@@ -651,7 +651,7 @@ async function runCopy() {
                   <div
                     v-if="expandedGroup === grp.key && lombaByKatGroup[grp.key].length > 0"
                     :id="`acc-panel-${grp.key}`"
-                    class="border-t border-[#E5E7EB] bg-[#F9FAFB] p-2 space-y-1.5"
+                    class="border-t border-[#D6E2DC] bg-[#F5F8F6] p-2 space-y-1.5"
                   >
                     <button
                       v-for="l in lombaByKatGroup[grp.key]"
@@ -659,35 +659,35 @@ async function runCopy() {
                       type="button"
                       :aria-pressed="lombaId === l.id"
                       :class="[
-                        'w-full flex items-center gap-2.5 text-left rounded-xl border-2 px-3 py-2 transition-all',
+                        'w-full flex items-center gap-2.5 text-left rounded-xl border px-3 py-2 transition-all',
                         lombaId === l.id
-                          ? 'border-primary bg-[#FFF5F5] shadow-sm'
-                          : 'border-[#E5E7EB] bg-white hover:border-[#CBD5E1]',
+                          ? 'border-[#0B4F3A] bg-[#E3F2EC] ring-1 ring-[#0B4F3A]'
+                          : 'border-[#D6E2DC] bg-white hover:border-[#0B4F3A]/60',
                       ]"
                       @click="pickLomba(l, grp.key)"
                     >
-                      <div class="w-10 h-10 rounded-lg bg-[#FFF1F1] flex items-center justify-center text-xl flex-shrink-0" aria-hidden="true">
+                      <div class="w-10 h-10 rounded-xl bg-white border border-[#D6E2DC] flex items-center justify-center text-xl flex-shrink-0" aria-hidden="true">
                         {{ l.emoji }}
                       </div>
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-1.5">
-                          <span class="text-xs font-extrabold truncate" :class="lombaId === l.id ? 'text-[#9D1010]' : 'text-[#111827]'">
+                          <span class="text-xs font-semibold truncate" :class="lombaId === l.id ? 'text-[#0B4F3A]' : 'text-[#11221C]'">
                             {{ l.nama }}
                           </span>
-                          <span v-if="l.status === 'selesai'" class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-200 text-slate-700 flex-shrink-0">
+                          <span v-if="l.status === 'selesai'" class="px-1.5 py-0.5 rounded-full text-[9px] font-semibold uppercase bg-[#E7F6F8] text-[#0E6B74] flex-shrink-0">
                             Selesai
                           </span>
-                          <span v-else-if="l.status === 'draft'" class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800 flex-shrink-0">
+                          <span v-else-if="l.status === 'draft'" class="px-1.5 py-0.5 rounded-full text-[9px] font-semibold uppercase bg-[#FEF6E4] text-[#9A5804] flex-shrink-0">
                             Draft
                           </span>
                         </div>
-                        <div class="text-[11px] text-[#4B5563] mt-0.5 tabular-nums">
+                        <div class="text-[11px] text-[#5A6E66] mt-0.5 tabular-nums">
                           {{ pesertaByLomba[l.id]?.length || 0 }} peserta
                         </div>
                       </div>
                       <i
                         v-if="lombaId === l.id"
-                        class="fas fa-circle-check text-primary flex-shrink-0"
+                        class="fas fa-circle-check text-[#0B4F3A] flex-shrink-0"
                         aria-hidden="true"
                       />
                     </button>
@@ -699,8 +699,8 @@ async function runCopy() {
             <!-- Sub-kategori -->
             <div>
               <span class="label">
-                <i class="fas fa-tag text-primary text-xs mr-1" aria-hidden="true" />
-                Sub-Kategori <span class="text-primary">*</span>
+                <i class="fas fa-tag text-[#0B4F3A] text-xs mr-1" aria-hidden="true" />
+                Sub-Kategori <span class="text-[#C8321A]">*</span>
               </span>
               <div class="flex flex-col gap-2 mt-1">
                 <button
@@ -708,26 +708,26 @@ async function runCopy() {
                   :key="k.id"
                   type="button"
                   :aria-pressed="kategoriId === k.id"
-                  class="w-full px-3.5 py-2.5 border-2 rounded-xl text-xs font-bold text-left flex items-center gap-2.5 transition-all"
+                  class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-semibold text-left flex items-center gap-2.5 transition-all"
                   :class="
                     kategoriId === k.id
-                      ? 'bg-[#FFF5F5] border-primary text-[#9D1010]'
-                      : 'bg-white border-[#E5E7EB] text-[#111827] hover:border-primary/50'
+                      ? 'bg-[#E3F2EC] border-[#0B4F3A] text-[#0B4F3A] ring-1 ring-[#0B4F3A]'
+                      : 'bg-white border-[#D6E2DC] text-[#11221C] hover:border-[#0B4F3A]/60'
                   "
                   @click="selectKategori(k.id)"
                 >
                   <div
                     :class="[
                       'w-6 h-6 rounded-full flex items-center justify-center text-[10px] flex-shrink-0',
-                      kategoriId === k.id ? 'bg-primary text-white' : 'border-2 border-[#CBD5E1] text-transparent',
+                      kategoriId === k.id ? 'bg-[#0B4F3A] text-white' : 'border-2 border-[#B8CBC1] text-transparent',
                     ]"
                     aria-hidden="true"
                   >
                     <i class="fas fa-check" />
                   </div>
                   <div class="flex-1 min-w-0">
-                    <div class="font-extrabold text-sm">{{ k.nama }}</div>
-                    <div class="text-[11px] font-medium text-[#4B5563]">
+                    <div class="font-semibold text-sm">{{ k.nama }}</div>
+                    <div class="text-[11px] font-normal text-[#475B53]">
                       {{ k.autoAge ? `Usia ${k.min}+ tahun · otomatis` : formatAgeRange(k.min, k.max) }}
                     </div>
                   </div>
@@ -738,8 +738,8 @@ async function runCopy() {
             <!-- Umur -->
             <div v-if="!skipUmur">
               <label :for="useFieldInput ? 'im-umur' : undefined" class="label">
-                <i class="fas fa-cake-candles text-primary text-xs mr-1" aria-hidden="true" />
-                Umur Peserta <span class="text-primary">*</span>
+                <i class="fas fa-cake-candles text-[#0B4F3A] text-xs mr-1" aria-hidden="true" />
+                Umur Peserta <span class="text-[#C8321A]">*</span>
               </label>
               <div v-if="useFieldInput">
                 <input
@@ -752,7 +752,7 @@ async function runCopy() {
                   :max="selectedKat && selectedKat.max < 999 ? selectedKat.max : undefined"
                   :placeholder="selectedKat ? formatAgeRange(selectedKat.min, selectedKat.max) : ''"
                   :aria-invalid="!!umurError"
-                  class="input text-center text-lg font-extrabold"
+                  class="input text-center text-lg font-semibold"
                   :class="umurError ? 'input-error' : ''"
                 />
                 <div v-if="umurError" class="field-hint is-error mt-1.5">
@@ -766,10 +766,10 @@ async function runCopy() {
                   type="button"
                   :aria-pressed="umur === a"
                   :class="[
-                    'h-11 rounded-xl border-2 flex items-center justify-center font-extrabold text-sm transition-all tabular-nums',
+                    'h-11 rounded-xl border flex items-center justify-center font-semibold text-sm transition-all tabular-nums',
                     umur === a
-                      ? 'bg-primary border-primary text-white shadow-sm'
-                      : 'bg-white border-[#D8DDE6] text-[#111827] hover:border-primary',
+                      ? 'bg-[#C8321A] border-[#C8321A] text-white shadow-sm'
+                      : 'bg-white border-[#D6E2DC] text-[#11221C] hover:border-[#0B4F3A]',
                   ]"
                   @click="umur = a"
                 >
@@ -784,7 +784,7 @@ async function runCopy() {
 
             <!-- Nama Lengkap -->
             <div>
-              <label for="im-nama" class="label">Nama Lengkap <span class="text-primary">*</span></label>
+              <label for="im-nama" class="label">Nama Lengkap <span class="text-[#C8321A]">*</span></label>
               <input
                 id="im-nama"
                 ref="namaInputRef"
@@ -798,14 +798,16 @@ async function runCopy() {
 
             <!-- Jenis Kelamin -->
             <div>
-              <span class="label">Jenis Kelamin <span class="text-primary">*</span></span>
+              <span class="label">Jenis Kelamin <span class="text-[#C8321A]">*</span></span>
               <div class="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   :aria-pressed="jenisKelamin === 'L'"
                   :class="[
-                    'px-3 py-2.5 border-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 min-h-[44px] transition-all',
-                    jenisKelamin === 'L' ? 'bg-primary border-primary text-white shadow-sm' : 'bg-white border-[#D8DDE6] text-[#111827]',
+                    'px-3 py-2.5 border rounded-xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 min-h-[44px] transition-all',
+                    jenisKelamin === 'L'
+                      ? 'bg-[#E3F2EC] border-[#0B4F3A] text-[#0B4F3A] ring-1 ring-[#0B4F3A]'
+                      : 'bg-white border-[#D6E2DC] text-[#475B53] hover:border-[#0B4F3A]',
                   ]"
                   @click="jenisKelamin = 'L'"
                 >
@@ -815,8 +817,10 @@ async function runCopy() {
                   type="button"
                   :aria-pressed="jenisKelamin === 'P'"
                   :class="[
-                    'px-3 py-2.5 border-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 min-h-[44px] transition-all',
-                    jenisKelamin === 'P' ? 'bg-primary border-primary text-white shadow-sm' : 'bg-white border-[#D8DDE6] text-[#111827]',
+                    'px-3 py-2.5 border rounded-xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 min-h-[44px] transition-all',
+                    jenisKelamin === 'P'
+                      ? 'bg-[#E3F2EC] border-[#0B4F3A] text-[#0B4F3A] ring-1 ring-[#0B4F3A]'
+                      : 'bg-white border-[#D6E2DC] text-[#475B53] hover:border-[#0B4F3A]',
                   ]"
                   @click="jenisKelamin = 'P'"
                 >
@@ -827,7 +831,7 @@ async function runCopy() {
 
             <button type="submit" :disabled="submitting" class="btn btn-primary btn-block">
               <i class="fas" :class="submitting ? 'fa-spinner fa-spin' : 'fa-plus'" aria-hidden="true" />
-              <span>{{ submitting ? "Menambahkan..." : "Tambah Peserta" }}</span>
+              <span>{{ submitting ? "Menambahkan..." : "Simpan & Tandai Hadir" }}</span>
             </button>
           </form>
         </div>
@@ -836,31 +840,31 @@ async function runCopy() {
         <button
           v-if="sourceLomba.length > 0"
           type="button"
-          class="card p-4 w-full text-left hover:border-primary transition-colors cursor-pointer"
+          class="card p-4 w-full text-left hover:border-[#0B4F3A] transition-colors cursor-pointer"
           @click="openCopyPicker"
         >
           <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-primary-light text-primary flex items-center justify-center flex-shrink-0" aria-hidden="true">
+            <div class="w-10 h-10 rounded-xl bg-[#E7F6F8] text-[#0E6B74] flex items-center justify-center flex-shrink-0" aria-hidden="true">
               <i class="fas fa-copy" />
             </div>
             <div class="flex-1 min-w-0">
-              <div class="text-xs sm:text-sm font-extrabold text-[#111827]">Salin Peserta dari Lomba Lain</div>
-              <div class="text-xs text-[#4B5563]">{{ sourceLomba.length }} lomba dengan kategori sama siap disalin</div>
+              <div class="text-xs sm:text-sm font-semibold text-[#11221C]">Salin Peserta dari Lomba Lain</div>
+              <div class="text-xs text-[#475B53]">{{ sourceLomba.length }} lomba dengan kategori sama siap disalin</div>
             </div>
-            <i class="fas fa-chevron-right text-[#6B7280] text-xs" aria-hidden="true" />
+            <i class="fas fa-chevron-right text-[#5A6E66] text-xs" aria-hidden="true" />
           </div>
         </button>
       </div>
 
       <!-- Right: Live Peserta List -->
       <div class="lg:col-span-3">
-        <div class="card p-4 sm:p-5">
-          <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
-            <h2 class="text-sm font-extrabold text-[#111827] flex items-center gap-1.5">
-              <i class="fas fa-clipboard-list text-primary" aria-hidden="true" />
-              <span>Daftar Peserta</span>
-              <span class="text-[#4B5563] font-semibold tabular-nums">
-                ({{ sortedPeserta.length }}<template v-if="filterLabel && sortedPeserta.length !== pesertaList.length">/{{ pesertaList.length }}</template>)
+        <div class="card overflow-hidden">
+          <div class="bg-[#EBF2EE] border-b border-[#D6E2DC] px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-semibold text-[#11221C] flex items-center gap-2">
+              <i class="fas fa-clipboard-list text-[#0B4F3A]" aria-hidden="true" />
+              <span>Daftar Peserta Live</span>
+              <span class="text-[#0B4F3A] bg-white border border-[#D6E2DC] text-xs font-semibold px-2.5 py-0.5 rounded-full tabular-nums">
+                {{ sortedPeserta.length }}<template v-if="filterLabel && sortedPeserta.length !== pesertaList.length">/{{ pesertaList.length }}</template>
               </span>
             </h2>
             <div class="flex items-center gap-2">
@@ -875,11 +879,11 @@ async function runCopy() {
                 <i :class="['fas', isExporting ? 'fa-spinner fa-spin' : 'fa-image']" aria-hidden="true" />
                 <span>{{ isExporting ? "Render..." : "Image" }}</span>
               </button>
-              <div class="inline-flex border border-[#D8DDE6] rounded-lg overflow-hidden bg-white" role="group" aria-label="Urutkan peserta">
+              <div class="inline-flex border border-[#D6E2DC] rounded-full overflow-hidden bg-white p-0.5" role="group" aria-label="Urutkan peserta">
                 <button
                   type="button"
                   :aria-pressed="sortMode === 'nama'"
-                  :class="['px-2.5 py-1.5 text-xs font-bold transition-colors', sortMode === 'nama' ? 'bg-primary text-white' : 'text-[#4B5563] hover:text-primary']"
+                  :class="['px-3 py-1 rounded-full text-xs font-semibold transition-colors', sortMode === 'nama' ? 'bg-[#0B4F3A] text-white' : 'text-[#475B53] hover:text-[#0B4F3A]']"
                   @click="sortMode = 'nama'"
                 >
                   A–Z
@@ -887,7 +891,7 @@ async function runCopy() {
                 <button
                   type="button"
                   :aria-pressed="sortMode === 'umur'"
-                  :class="['px-2.5 py-1.5 text-xs font-bold border-l border-[#D8DDE6] transition-colors', sortMode === 'umur' ? 'bg-primary text-white' : 'text-[#4B5563] hover:text-primary']"
+                  :class="['px-3 py-1 rounded-full text-xs font-semibold transition-colors', sortMode === 'umur' ? 'bg-[#0B4F3A] text-white' : 'text-[#475B53] hover:text-[#0B4F3A]']"
                   @click="sortMode = 'umur'"
                 >
                   Umur
@@ -896,76 +900,81 @@ async function runCopy() {
             </div>
           </div>
 
-          <div
-            v-if="filterLabel"
-            class="flex items-center justify-between gap-2 mb-3 px-3 py-2 bg-[#FFF5F5] border border-[#FECACA] rounded-xl"
-          >
-            <span class="text-xs text-[#9D1010] font-semibold flex items-center gap-1.5">
-              <i class="fas fa-filter text-[10px]" aria-hidden="true" />
-              <span>Filter: <strong>{{ filterLabel }}</strong></span>
-            </span>
-            <button
-              type="button"
-              class="text-xs font-bold text-[#9D1010] hover:underline flex items-center gap-1"
-              @click="showAllList = true"
-            >
-              <i class="fas fa-xmark" aria-hidden="true" /> Lihat semua
-            </button>
-          </div>
-          <div v-else-if="showAllList && kategoriId" class="flex items-center justify-between gap-2 mb-3 text-xs text-[#4B5563]">
-            <span>Menampilkan semua peserta lomba ini</span>
-            <button type="button" class="text-primary font-bold hover:underline" @click="showAllList = false">
-              Filter sesuai form
-            </button>
-          </div>
-
-          <div v-if="sortedPeserta.length === 0 && !filterLabel" class="text-center py-10 text-[#4B5563] text-sm">
-            <i class="fas fa-user-plus text-3xl text-[#CBD5E1] mb-2 block" aria-hidden="true" />
-            <strong class="text-[#111827]">Belum ada peserta disetujui</strong>
-            <p class="text-xs mt-1">Tambahkan peserta melalui form — peserta baru otomatis tampil di sini.</p>
-          </div>
-          <div v-else-if="sortedPeserta.length === 0" class="text-center py-10 text-[#4B5563] text-sm">
-            <i class="fas fa-filter-circle-xmark text-3xl text-[#CBD5E1] mb-2 block" aria-hidden="true" />
-            <strong class="text-[#111827]">Belum ada peserta {{ filterLabel }}</strong>
-            <p class="text-xs mt-1">Tambahkan peserta baru atau klik "Lihat semua" untuk melihat kategori lain.</p>
-          </div>
-
-          <div v-else class="space-y-2 lg:max-h-[65vh] lg:overflow-y-auto pr-0.5">
+          <div class="p-4 sm:p-5">
             <div
-              v-for="p in sortedPeserta"
-              :key="p.id"
-              class="pendaftar-card"
-              :style="{ '--accent': p.sumber === 'manual' ? '#D97706' : '#CBD5E1' }"
+              v-if="filterLabel"
+              class="flex items-center justify-between gap-2 mb-3.5 px-3.5 py-2.5 bg-[#E3F2EC] border border-[#B4DCCB] rounded-xl"
             >
-              <div class="pc-top items-center">
-                <div class="pc-avatar" aria-hidden="true">{{ getInitials(p.nama) }}</div>
-                <div class="pc-identity">
-                  <div class="pc-nama">{{ p.nama }}</div>
-                  <div class="text-xs text-[#4B5563] mt-0.5">
-                    {{ p.umur }} th · {{ p.jenisKelamin === "L" ? "Laki-laki" : "Perempuan" }}
+              <span class="text-xs text-[#0B4F3A] font-medium flex items-center gap-1.5">
+                <i class="fas fa-filter text-[10px]" aria-hidden="true" />
+                <span>Filter: <strong>{{ filterLabel }}</strong></span>
+              </span>
+              <button
+                type="button"
+                class="text-xs font-semibold text-[#0B4F3A] hover:underline flex items-center gap-1"
+                @click="showAllList = true"
+              >
+                <i class="fas fa-xmark" aria-hidden="true" /> Lihat semua
+              </button>
+            </div>
+            <div v-else-if="showAllList && kategoriId" class="flex items-center justify-between gap-2 mb-3.5 text-xs text-[#475B53]">
+              <span>Menampilkan semua peserta lomba ini</span>
+              <button type="button" class="text-[#0B4F3A] font-semibold hover:underline" @click="showAllList = false">
+                Filter sesuai form
+              </button>
+            </div>
+
+            <div v-if="sortedPeserta.length === 0 && !filterLabel" class="text-center py-10 text-[#475B53] text-sm">
+              <i class="fas fa-user-plus text-3xl text-[#B8CBC1] mb-2 block" aria-hidden="true" />
+              <strong class="text-[#11221C]">Belum ada peserta disetujui</strong>
+              <p class="text-xs mt-1">Tambahkan peserta melalui form — peserta baru otomatis tampil di sini.</p>
+            </div>
+            <div v-else-if="sortedPeserta.length === 0" class="text-center py-10 text-[#475B53] text-sm">
+              <i class="fas fa-filter-circle-xmark text-3xl text-[#B8CBC1] mb-2 block" aria-hidden="true" />
+              <strong class="text-[#11221C]">Belum ada peserta {{ filterLabel }}</strong>
+              <p class="text-xs mt-1">Tambahkan peserta baru atau klik "Lihat semua" untuk melihat kategori lain.</p>
+            </div>
+
+            <div v-else class="space-y-2 lg:max-h-[65vh] lg:overflow-y-auto pr-0.5">
+              <div
+                v-for="p in sortedPeserta"
+                :key="p.id"
+                class="pendaftar-card"
+                :style="{ '--accent': p.sumber === 'manual' ? '#F4B63D' : '#0B4F3A' }"
+              >
+                <div class="pc-top items-center">
+                  <div class="pc-avatar" aria-hidden="true">{{ getInitials(p.nama) }}</div>
+                  <div class="pc-identity">
+                    <div class="pc-nama">{{ p.nama }}</div>
+                    <div class="text-xs text-[#475B53] mt-0.5">
+                      {{ p.umur }} th · {{ p.jenisKelamin === "L" ? "Laki-laki" : "Perempuan" }}
+                    </div>
+                  </div>
+                  <div class="pc-actions">
+                    <button
+                      type="button"
+                      class="icon-action danger"
+                      title="Hapus peserta"
+                      :aria-label="`Hapus ${p.nama}`"
+                      :disabled="deletingId === p.id"
+                      @click="deleteP(p)"
+                    >
+                      <i :class="['fas', deletingId === p.id ? 'fa-spinner fa-spin' : 'fa-trash']" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
-                <div class="pc-actions">
-                  <button
-                    type="button"
-                    class="icon-action danger"
-                    title="Hapus peserta"
-                    :aria-label="`Hapus ${p.nama}`"
-                    :disabled="deletingId === p.id"
-                    @click="deleteP(p)"
+                <div class="pc-meta text-[#475B53]">
+                  <span class="pc-meta-item font-semibold">
+                    <i class="fas fa-tag text-[10px] text-[#0B4F3A]" aria-hidden="true" /> {{ p.kategori }}
+                  </span>
+                  <span
+                    class="ml-auto inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold"
+                    :class="p.sumber === 'manual' ? 'bg-[#FEF6E4] text-[#9A5804]' : 'bg-[#E3F2EC] text-[#0B4F3A]'"
                   >
-                    <i :class="['fas', deletingId === p.id ? 'fa-spinner fa-spin' : 'fa-trash']" aria-hidden="true" />
-                  </button>
+                    <i :class="SUMBER_CONST[p.sumber as 'publik' | 'manual']?.icon || 'fas fa-user'" aria-hidden="true" />
+                    <span>{{ SUMBER_CONST[p.sumber as "publik" | "manual"]?.label || p.sumber }}</span>
+                  </span>
                 </div>
-              </div>
-              <div class="pc-meta text-[#4B5563]">
-                <span class="pc-meta-item font-semibold">
-                  <i class="fas fa-tag text-[10px] text-primary" aria-hidden="true" /> {{ p.kategori }}
-                </span>
-                <span class="pc-meta-item ml-auto">
-                  <i :class="SUMBER_CONST[p.sumber as 'publik' | 'manual']?.icon || 'fas fa-user'" aria-hidden="true" />
-                  <span>{{ SUMBER_CONST[p.sumber as "publik" | "manual"]?.label || p.sumber }}</span>
-                </span>
               </div>
             </div>
           </div>
@@ -973,34 +982,34 @@ async function runCopy() {
       </div>
     </div>
 
-    <!-- Copy Confirm Modal (z-50 so z-9999 error toasts stay visible!) -->
+    <!-- Copy Confirm Modal (z-50) -->
     <Teleport to="body">
       <div
         v-if="copySource"
         role="dialog"
         aria-modal="true"
         aria-labelledby="copy-confirm-title"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#041E16]/60 backdrop-blur-[2px]"
         @click="!copying && (copySource = null)"
       >
-        <div class="bg-white rounded-2xl max-w-[420px] w-full overflow-hidden shadow-2xl border border-[#E6E9EF]" @click.stop>
+        <div class="bg-white rounded-2xl max-w-[420px] w-full overflow-hidden shadow-2xl border border-[#D6E2DC]" @click.stop>
           <div class="p-5 flex items-start gap-3">
-            <div class="w-10 h-10 rounded-xl bg-[#DBEAFE] text-[#1E40AF] flex items-center justify-center flex-shrink-0" aria-hidden="true">
+            <div class="w-10 h-10 rounded-xl bg-[#E7F6F8] text-[#0E6B74] flex items-center justify-center flex-shrink-0" aria-hidden="true">
               <i class="fas fa-copy text-lg" />
             </div>
             <div class="flex-1 min-w-0">
-              <h3 id="copy-confirm-title" class="text-base font-extrabold text-[#111827]">Salin Peserta?</h3>
-              <p class="text-xs sm:text-sm text-[#4B5563] mt-1 leading-relaxed">
+              <h3 id="copy-confirm-title" class="text-base font-semibold text-[#11221C]">Salin Peserta?</h3>
+              <p class="text-xs sm:text-sm text-[#475B53] mt-1 leading-relaxed">
                 Salin peserta dari <strong>{{ copySource.nama }}</strong> ke <strong>{{ selectedLomba?.nama }}</strong>?
                 Hanya peserta dengan kategori yang sesuai yang disalin (duplikat dilewati).
               </p>
             </div>
           </div>
-          <div class="px-5 py-3.5 bg-[#F9FAFB] border-t border-[#E5E7EB] flex gap-2 justify-end">
+          <div class="px-5 py-3.5 bg-[#F5F8F6] border-t border-[#D6E2DC] flex gap-2 justify-end">
             <button type="button" class="btn btn-secondary btn-sm" :disabled="copying" @click="copySource = null">
               Batal
             </button>
-            <button type="button" class="btn btn-primary btn-sm" :disabled="copying" @click="runCopy">
+            <button type="button" class="btn btn-emerald btn-sm" :disabled="copying" @click="runCopy">
               <i class="fas" :class="copying ? 'fa-spinner fa-spin' : 'fa-copy'" aria-hidden="true" />
               <span>{{ copying ? "Menyalin..." : "Ya, Salin" }}</span>
             </button>
@@ -1016,46 +1025,46 @@ async function runCopy() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="copy-picker-title"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#041E16]/60 backdrop-blur-[2px]"
         @click="showCopyPicker = false"
       >
         <div
-          class="bg-white rounded-2xl max-w-[500px] w-full max-h-[82vh] overflow-hidden flex flex-col shadow-2xl border border-[#E6E9EF]"
+          class="bg-white rounded-2xl max-w-[500px] w-full max-h-[82vh] overflow-hidden flex flex-col shadow-2xl border border-[#D6E2DC]"
           @click.stop
         >
-          <div class="p-5 border-b border-[#E5E7EB] flex items-start justify-between gap-3 flex-shrink-0">
+          <div class="p-5 border-b border-[#D6E2DC] flex items-start justify-between gap-3 flex-shrink-0">
             <div class="flex-1 min-w-0">
-              <h3 id="copy-picker-title" class="text-base font-extrabold text-[#111827] flex items-center gap-2">
-                <i class="fas fa-copy text-primary" aria-hidden="true" /> Pilih Lomba Sumber
+              <h3 id="copy-picker-title" class="text-base font-semibold text-[#11221C] flex items-center gap-2">
+                <i class="fas fa-copy text-[#0B4F3A]" aria-hidden="true" /> Pilih Lomba Sumber
               </h3>
-              <p class="text-xs text-[#4B5563] mt-1 leading-relaxed">
+              <p class="text-xs text-[#475B53] mt-1 leading-relaxed">
                 Salin peserta ke <strong>{{ selectedLomba?.nama }}</strong>.
               </p>
             </div>
             <button
               type="button"
-              class="w-9 h-9 rounded-xl bg-[#F3F4F6] text-[#4B5563] flex items-center justify-center flex-shrink-0 hover:bg-[#E5E7EB]"
+              class="w-9 h-9 rounded-full bg-[#EBF2EE] text-[#475B53] flex items-center justify-center flex-shrink-0 hover:bg-[#D6E2DC]"
               aria-label="Tutup"
               @click="showCopyPicker = false"
             >
               <i class="fas fa-xmark" aria-hidden="true" />
             </button>
           </div>
-          <div class="p-3 border-b border-[#E5E7EB] flex-shrink-0">
+          <div class="p-3 border-b border-[#D6E2DC] flex-shrink-0">
             <div class="relative">
-              <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7280] text-xs" aria-hidden="true" />
+              <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5A6E66] text-xs" aria-hidden="true" />
               <input
                 v-model="copyPickerSearch"
                 type="search"
                 placeholder="Cari nama lomba sumber..."
                 aria-label="Cari nama lomba sumber"
-                class="input !py-2 !pl-9 !pr-9 text-xs"
+                class="input !rounded-full !py-2 !pl-9 !pr-9 text-xs"
               />
               <button
                 v-if="copyPickerSearch"
                 type="button"
                 aria-label="Bersihkan pencarian"
-                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full hover:bg-[#F3F4F6] text-[#6B7280] flex items-center justify-center"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full hover:bg-[#EBF2EE] text-[#5A6E66] flex items-center justify-center"
                 @click="copyPickerSearch = ''"
               >
                 <i class="fas fa-xmark text-xs" aria-hidden="true" />
@@ -1067,30 +1076,30 @@ async function runCopy() {
               v-for="s in filteredSourceLomba"
               :key="s.id"
               type="button"
-              class="w-full text-left p-3 border border-[#E5E7EB] rounded-xl hover:border-primary hover:bg-[#FFF5F5] transition-colors flex items-center gap-3"
+              class="w-full text-left p-3 border border-[#D6E2DC] rounded-xl hover:border-[#0B4F3A] hover:bg-[#E3F2EC]/50 transition-colors flex items-center gap-3"
               @click="pickSource(s)"
             >
               <div class="text-2xl flex-shrink-0" aria-hidden="true">{{ s.emoji }}</div>
               <div class="flex-1 min-w-0">
-                <div class="text-sm font-bold text-[#111827] truncate">{{ s.nama }}</div>
-                <div class="text-xs text-[#4B5563] tabular-nums">{{ s.count }} peserta siap disalin</div>
+                <div class="text-sm font-semibold text-[#11221C] truncate">{{ s.nama }}</div>
+                <div class="text-xs text-[#475B53] tabular-nums">{{ s.count }} peserta siap disalin</div>
               </div>
-              <i class="fas fa-chevron-right text-[#6B7280] text-xs flex-shrink-0" aria-hidden="true" />
+              <i class="fas fa-chevron-right text-[#5A6E66] text-xs flex-shrink-0" aria-hidden="true" />
             </button>
-            <div v-if="filteredSourceLomba.length === 0" class="text-center py-10 text-[#4B5563] text-xs">
-              <i class="fas fa-search text-2xl text-[#CBD5E1] mb-2 block" aria-hidden="true" />
-              <strong class="text-[#111827]">Tidak ada lomba yang cocok</strong>
+            <div v-if="filteredSourceLomba.length === 0" class="text-center py-10 text-[#475B53] text-xs">
+              <i class="fas fa-search text-2xl text-[#B8CBC1] mb-2 block" aria-hidden="true" />
+              <strong class="text-[#11221C]">Tidak ada lomba yang cocok</strong>
             </div>
           </div>
-          <div class="p-3 border-t border-[#E5E7EB] text-xs text-[#4B5563] text-center flex-shrink-0 bg-[#F9FAFB]">
-            <i class="fas fa-circle-info mr-1" aria-hidden="true" /> Nama duplikat akan dilewati otomatis
+          <div class="p-3 border-t border-[#D6E2DC] text-xs text-[#475B53] text-center flex-shrink-0 bg-[#F5F8F6]">
+            <i class="fas fa-circle-info mr-1 text-[#0B4F3A]" aria-hidden="true" /> Nama duplikat akan dilewati otomatis
           </div>
         </div>
       </div>
     </Teleport>
   </AdminShell>
 
-  <!-- Branded off-screen printable card for PNG export (720px, consistent with juara & peserta detail) -->
+  <!-- Branded off-screen printable card for PNG export (Zamrud Nusantara) -->
   <div
     v-if="hiddenPrintData"
     aria-hidden="true"
@@ -1134,44 +1143,44 @@ async function runCopy() {
 <style>
 .im-print-card {
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  border-radius: 12px;
+  border: 1px solid #D6E2DC;
+  border-radius: 16px;
   overflow: hidden;
   width: 720px;
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-  color: #1F2937;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color: #11221C;
 }
 .im-print-header {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 20px 24px;
-  background: linear-gradient(135deg, #D91B1B 0%, #9D1010 100%);
+  background: linear-gradient(135deg, #0B4F3A 0%, #063325 100%);
   color: #FFFFFF;
 }
 .im-print-emoji { font-size: 34px; line-height: 1; flex-shrink: 0; }
-.im-print-title { font-size: 22px; font-weight: 800; margin: 0; color: #FFFFFF; }
-.im-print-sub { font-size: 12px; color: rgba(255, 255, 255, 0.9); margin-top: 3px; }
+.im-print-title { font-size: 22px; font-weight: 700; margin: 0; color: #FFFFFF; letter-spacing: -0.02em; }
+.im-print-sub { font-size: 12px; color: #D1FAE5; margin-top: 3px; }
 .im-print-body { padding: 20px 24px; font-size: 13px; }
 .im-print-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
-.im-print-table thead { background: #FEF2F2; }
+.im-print-table thead { background: #EBF2EE; }
 .im-print-th-no, .im-print-th-nama, .im-print-th-jk, .im-print-th-umur {
-  padding: 9px 10px; text-align: left; font-weight: 800; color: #9D1010;
-  font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
-  border-bottom: 1.5px solid #FECACA;
+  padding: 9px 10px; text-align: left; font-weight: 700; color: #0B4F3A;
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+  border-bottom: 1.5px solid #B4DCCB;
 }
 .im-print-th-no { width: 48px; }
 .im-print-th-jk { width: 52px; }
 .im-print-th-umur { width: 76px; }
 .im-print-td-no, .im-print-td-nama, .im-print-td-jk, .im-print-td-umur {
-  padding: 9px 10px; border-bottom: 1px solid #F3F4F6; font-variant-numeric: tabular-nums;
+  padding: 9px 10px; border-bottom: 1px solid #EBF2EE; font-variant-numeric: tabular-nums;
 }
-.im-print-td-no { color: #6B7280; }
-.im-print-td-nama { font-weight: 700; color: #111827; word-break: break-word; }
-.im-print-td-jk { font-weight: 700; color: #374151; }
-.im-print-td-umur { color: #374151; }
+.im-print-td-no { color: #5A6E66; }
+.im-print-td-nama { font-weight: 600; color: #11221C; word-break: break-word; }
+.im-print-td-jk { font-weight: 600; color: #475B53; }
+.im-print-td-umur { color: #475B53; }
 .im-print-footer {
-  margin: 18px 0 0; padding-top: 12px; border-top: 1px dashed #E5E7EB;
-  font-size: 11px; color: #6B7280; text-align: center;
+  margin: 18px 0 0; padding-top: 12px; border-top: 1px dashed #D6E2DC;
+  font-size: 11px; color: #5A6E66; text-align: center;
 }
 </style>

@@ -1,7 +1,9 @@
 ﻿<script setup lang="ts">
-// Admin peserta list — full-card stretched click area with chevron affordance,
-// deep-linked pending pills (/admin/approval?lomba=id), WCAG AA labels, error retry.
+// Admin peserta overview — Concept B Zamrud Nusantara Edition.
+// Summary banner with emerald/marigold KPI chips, search/filter/sort capsules,
+// 3-column clickable lomba directory cards with deep-linked pending pills.
 import AdminShell from "~/components/AdminShell.vue";
+import DownloadExcelButton from "~/components/DownloadExcelButton.vue";
 
 useHead({ title: "Peserta — Admin" });
 
@@ -74,13 +76,17 @@ function resetFilters() {
 
 function statusClass(status: string): string {
   if (status === "aktif") return "status-approved";
-  if (status === "selesai") return "status-hadir";
+  if (status === "selesai") return "status-dark";
   return "status-pending";
 }
 </script>
 
 <template>
-  <AdminShell title="Daftar Peserta" active-nav="/admin/peserta">
+  <AdminShell title="Daftar Peserta per Cabang Lomba" active-nav="/admin/peserta">
+    <template #actions>
+      <DownloadExcelButton variant="btn-secondary" size="sm" label="Export Semua Excel" />
+    </template>
+
     <StateError
       v-if="error"
       title="Gagal Memuat Daftar Peserta"
@@ -90,51 +96,49 @@ function statusClass(status: string): string {
     />
 
     <template v-else>
-      <p class="text-xs sm:text-sm text-[#4B5563] mb-4">
-        Pilih lomba untuk melihat daftar peserta, mencatat kehadiran, export data, atau kelola juara.
-      </p>
+      <!-- Overview Summary Banner -->
+      <div v-if="items.length > 0" class="card p-5 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-semibold text-[#11221C]">Direktori Absensi &amp; Peserta</h2>
+          <p class="text-xs text-[#475B53] mt-0.5 m-0">
+            Pilih cabang lomba untuk mencatat kehadiran di lapangan, cetak PNG, atau export Excel.
+            <span v-if="kosongCount > 0"> ({{ kosongCount }} lomba belum ada pendaftar)</span>
+          </p>
+        </div>
 
-      <!-- Stats summary -->
-      <div v-if="items.length > 0" class="card p-4 mb-4">
-        <div class="flex items-center gap-5 flex-wrap">
-          <div>
-            <div class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide">Lomba</div>
-            <div class="text-2xl font-extrabold text-[#111827] leading-none mt-1 tabular-nums">{{ items.length }}</div>
-          </div>
-          <div class="w-px h-10 bg-[#E5E7EB]" />
-          <div>
-            <div class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide">Peserta</div>
-            <div class="text-2xl font-extrabold text-[#15803D] leading-none mt-1 tabular-nums">{{ totalPeserta }}</div>
-          </div>
-          <template v-if="totalPending > 0">
-            <div class="w-px h-10 bg-[#E5E7EB]" />
-            <div>
-              <div class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide">Pending</div>
-              <div class="text-2xl font-extrabold text-[#B45309] leading-none mt-1 tabular-nums">{{ totalPending }}</div>
+        <div class="grid grid-cols-2 sm:flex items-center gap-3 flex-shrink-0">
+          <div class="rounded-2xl bg-[#E3F2EC] border border-[#B4DCCB] px-4 py-3 min-w-[140px]">
+            <div class="text-2xl font-semibold tracking-tight text-[#0B4F3A] tabular-nums leading-none">
+              {{ totalPeserta }}
             </div>
-          </template>
-          <div v-if="kosongCount > 0" class="sm:ml-auto text-xs text-[#4B5563]">
-            <i class="fas fa-circle-info text-[#6B7280]" aria-hidden="true" />
-            {{ kosongCount }} lomba belum ada pendaftar
+            <div class="text-xs text-[#475B53] mt-1">Disetujui · {{ items.length }} cabang</div>
           </div>
+          <NuxtLink
+            to="/admin/approval"
+            class="rounded-2xl bg-[#FEF6E4] border border-[#F4D58D] px-4 py-3 min-w-[140px] no-underline hover:border-[#9A5804] transition-colors"
+          >
+            <div class="text-2xl font-semibold tracking-tight text-[#9A5804] tabular-nums leading-none">
+              {{ totalPending }}
+            </div>
+            <div class="text-xs text-[#475B53] mt-1">Menunggu approval</div>
+          </NuxtLink>
         </div>
       </div>
 
       <!-- Search + Filter + Sort -->
-      <div class="mb-4 space-y-2.5">
-        <div class="relative">
-          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] text-sm" aria-hidden="true" />
+      <div class="mb-5 space-y-3">
+        <div class="search-festive">
+          <i class="fas fa-search search-icon" aria-hidden="true" />
           <input
             v-model="search"
             type="search"
             aria-label="Cari nama lomba"
-            placeholder="Cari nama lomba..."
-            class="input !pl-10 !pr-10"
+            placeholder="Cari nama cabang lomba..."
           />
           <button
             v-if="search"
             type="button"
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+            class="search-clear"
             aria-label="Bersihkan pencarian"
             @click="search = ''"
           >
@@ -144,7 +148,6 @@ function statusClass(status: string): string {
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
           <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter status lomba">
-            <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wider mr-0.5">Status</span>
             <button
               v-for="opt in statusOpts"
               :key="opt.key"
@@ -157,9 +160,9 @@ function statusClass(status: string): string {
               <span class="filter-pill-count">{{ opt.count }}</span>
             </button>
           </div>
-          <span class="hidden sm:block w-px h-5 bg-[#E5E7EB]" aria-hidden="true" />
+          <span class="hidden sm:block w-px h-5 bg-[#D6E2DC]" aria-hidden="true" />
           <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Urutkan lomba">
-            <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wider mr-0.5">Urut</span>
+            <span class="text-[11px] font-semibold text-[#5A6E66] uppercase tracking-wider mr-0.5">Urut</span>
             <button
               v-for="opt in sortOpts"
               :key="opt.key"
@@ -173,7 +176,7 @@ function statusClass(status: string): string {
             <button
               v-if="filterActive"
               type="button"
-              class="ml-auto sm:ml-2 text-xs text-primary font-bold hover:underline inline-flex items-center gap-1"
+              class="ml-auto sm:ml-2 text-xs text-[#C8321A] font-semibold hover:underline inline-flex items-center gap-1"
               @click="resetFilters"
             >
               <i class="fas fa-rotate-left text-[10px]" aria-hidden="true" /> Reset
@@ -182,73 +185,70 @@ function statusClass(status: string): string {
         </div>
       </div>
 
-      <div v-if="items.length === 0" class="card p-10 text-center text-[#4B5563]">
-        <i class="fas fa-trophy text-4xl text-[#CBD5E1] mb-3 block" aria-hidden="true" />
-        <strong class="block text-[#111827] text-base mb-1">Belum ada lomba</strong>
+      <div v-if="items.length === 0" class="card p-10 text-center text-[#475B53]">
+        <i class="fas fa-trophy text-4xl text-[#D6E2DC] mb-3 block" aria-hidden="true" />
+        <strong class="block text-[#11221C] text-base mb-1">Belum ada lomba</strong>
         <p class="text-xs">
-          Buka <NuxtLink to="/admin/lomba" class="text-primary underline font-bold">Manajemen Lomba</NuxtLink> untuk mulai membuat lomba.
+          Buka <NuxtLink to="/admin/lomba" class="text-[#0B4F3A] underline font-semibold">Manajemen Lomba</NuxtLink> untuk mulai membuat lomba.
         </p>
       </div>
 
-      <div v-else-if="visibleItems.length === 0" class="card p-10 text-center text-[#4B5563]">
-        <i class="fas fa-search text-4xl text-[#CBD5E1] mb-3 block" aria-hidden="true" />
-        <strong class="block text-[#111827] text-base mb-1">Tidak ada lomba yang cocok</strong>
+      <div v-else-if="visibleItems.length === 0" class="card p-10 text-center text-[#475B53]">
+        <i class="fas fa-search text-4xl text-[#D6E2DC] mb-3 block" aria-hidden="true" />
+        <strong class="block text-[#11221C] text-base mb-1">Tidak ada lomba yang cocok</strong>
         <p class="text-xs mb-3">Coba kata kunci atau filter status lainnya.</p>
         <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">
-          <i class="fas fa-rotate-left" aria-hidden="true" /> Reset filter
+          <i class="fas fa-rotate-left" aria-hidden="true" /> Reset Filter
         </button>
       </div>
 
-      <!-- Full-card clickable grid using stretched-link pattern -->
+      <!-- 3-Column Clickable Lomba Cards -->
       <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <article
           v-for="l in visibleItems"
           :key="l.id"
-          class="relative group bg-white border border-[#E6E9EF] rounded-2xl p-4 shadow-sm hover:border-primary hover:shadow-md transition-all flex flex-col gap-3"
+          class="relative group bg-white border border-[#D6E2DC] rounded-[20px] p-5 shadow-sm hover:border-[#0B4F3A] hover:shadow-md transition-all flex flex-col gap-3.5"
         >
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3.5">
             <div
-              class="w-12 h-12 rounded-xl bg-gradient-to-br from-[#FFF1F1] to-[#FCD9D9] border border-[#F9C6C6] flex items-center justify-center text-2xl flex-shrink-0"
+              class="w-12 h-12 rounded-2xl bg-[#EBF2EE] border border-[#D6E2DC] flex items-center justify-center text-2xl flex-shrink-0"
               aria-hidden="true"
             >
               {{ l.emoji }}
             </div>
             <div class="flex-1 min-w-0">
-              <h2 class="font-extrabold text-[15px] text-[#111827] leading-tight break-words group-hover:text-primary transition-colors">
+              <h3 class="font-semibold text-[16px] text-[#11221C] leading-tight break-words group-hover:text-[#0B4F3A] transition-colors">
                 <NuxtLink
                   :to="`/admin/peserta/${l.id}`"
                   class="no-underline text-inherit after:content-[''] after:absolute after:inset-0"
                 >
                   {{ l.nama }}
                 </NuxtLink>
-              </h2>
-              <span :class="['status-badge mt-1.5', statusClass(l.status)]">
-                <i class="fas fa-circle text-[6px]" aria-hidden="true" />
-                <span>{{ STATUS_TEXT[l.status] || l.status }}</span>
-              </span>
+              </h3>
+              <div class="text-xs text-[#0B4F3A] font-medium mt-1 tabular-nums">
+                {{ STATUS_TEXT[l.status] || l.status }} · {{ l.count }} peserta disetujui
+              </div>
             </div>
-            <i class="fas fa-chevron-right text-xs text-[#CBD5E1] group-hover:text-primary group-hover:translate-x-0.5 transition-all flex-shrink-0" aria-hidden="true" />
           </div>
 
-          <div class="pt-2.5 border-t border-[#F3F4F6] flex items-center gap-2 text-xs text-[#374151] flex-wrap">
-            <span v-if="l.count > 0" class="inline-flex items-center gap-1.5 tabular-nums">
-              <i class="fas fa-users text-[#6B7280]" aria-hidden="true" />
-              <span><strong class="text-[#111827]">{{ l.count }}</strong> peserta disetujui</span>
-            </span>
-
+          <div class="pt-3 border-t border-[#EBF2EE] flex items-center justify-between gap-2 text-xs flex-wrap">
             <NuxtLink
               v-if="l.pending > 0"
               :to="`/admin/approval?lomba=${l.id}`"
-              class="relative z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-[11px] font-bold hover:bg-[#FDE68A] transition-colors no-underline"
+              class="relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF6E4] text-[#9A5804] border border-[#F4D58D] text-[11px] font-semibold hover:bg-[#FDE6B8] transition-colors no-underline"
               :title="`Review ${l.pending} pendaftar menunggu approval`"
             >
-              <i class="fas fa-clock text-[9px]" aria-hidden="true" />
+              <i class="fas fa-circle text-[5px]" aria-hidden="true" />
               <span>{{ l.pending }} menunggu</span>
             </NuxtLink>
+            <span v-else :class="['status-badge', statusClass(l.status)]">
+              <i class="fas fa-circle text-[5px]" aria-hidden="true" />
+              <span>{{ l.status === 'selesai' ? 'Selesai' : l.count > 0 ? 'Semua disetujui' : 'Belum ada peserta' }}</span>
+            </span>
 
-            <span v-if="l.count === 0 && l.pending === 0" class="inline-flex items-center gap-1.5 text-[#6B7280]">
-              <i class="fas fa-user-plus text-[11px]" aria-hidden="true" />
-              <span>Belum ada pendaftar</span>
+            <span class="text-xs font-semibold text-[#0B4F3A] group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-1">
+              <span>{{ l.status === 'selesai' ? 'Lihat Data' : 'Buka Absensi' }}</span>
+              <i class="fas fa-arrow-right text-[10px]" aria-hidden="true" />
             </span>
           </div>
         </article>

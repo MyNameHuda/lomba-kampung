@@ -14,13 +14,13 @@ const props = defineProps<{
 }>();
 
 const badgeStyle = computed(() => {
-  const bg = props.colorBg || "#F3F4F6";
+  const bg = props.colorBg || "#EBF2EE";
   const text = pickReadableText(bg, props.colorText);
-  const border = props.colorBorder || "#E5E7EB";
+  const border = props.colorBorder || "#D6E2DC";
   return {
     background: bg,
     color: text,
-    border: `1.5px solid ${border}`,
+    border: `1px solid ${border}`,
   };
 });
 </script>
@@ -28,7 +28,7 @@ const badgeStyle = computed(() => {
 <template>
   <span
     :class="[
-      'inline-flex items-center rounded-full font-bold whitespace-nowrap leading-tight',
+      'inline-flex items-center rounded-full font-semibold whitespace-nowrap leading-tight',
       size === 'sm' ? 'text-[11px] px-2.5 py-0.5' : 'text-xs px-3 py-1',
       $props.class,
     ]"

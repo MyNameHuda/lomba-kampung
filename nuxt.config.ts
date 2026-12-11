@@ -17,6 +17,12 @@ export default defineNuxtConfig({
   // Re-enable temporarily for debugging: devtools: { enabled: true }
   devtools: { enabled: false },
 
+  // Prevent Vite 7 pre-transform error on internal `#app-manifest` in `nuxt dev`
+  // (this app uses live SSR / API fetches without client-side static app manifests).
+  experimental: {
+    appManifest: false,
+  },
+
   // Tailwind module — point directly at ~/assets/css/main.css so @nuxtjs/tailwindcss
   // does not inject a second virtual default Tailwind stylesheet.
   modules: ["@nuxtjs/tailwindcss"],
@@ -33,7 +39,7 @@ export default defineNuxtConfig({
         { charset: "utf-8" },
         { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" },
         { name: "description", content: "Manajemen Perlombaan 17 Agustus Tingkat Kampung" },
-        { name: "theme-color", content: "#C81414" },
+        { name: "theme-color", content: "#0B4F3A" },
       ],
       link: [
         { rel: "icon", type: "image/webp", href: "/logo.webp" },
@@ -42,7 +48,7 @@ export default defineNuxtConfig({
         { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" },
         {
           rel: "stylesheet",
-          href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap",
+          href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap",
         },
         { rel: "preconnect", href: "https://cdnjs.cloudflare.com", crossorigin: "" },
         {

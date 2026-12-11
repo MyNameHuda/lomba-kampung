@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
-// Admin Lomba CRUD — safe explicit status transitions (no accidental 1-click flip),
-// responsive filter & sort toolbar, aligned cards, distinct icon action colors, and error retry.
+// Admin Lomba CRUD — Concept B Zamrud Nusantara Edition.
+// Preserves all CRUD actions, explicit safe status transitions (draft->aktif,
+// aktif->selesai, selesai->aktif), search/filter/sort, and LombaModal.
 import AdminShell from "~/components/AdminShell.vue";
 import KatTag from "~/components/KatTag.vue";
 import { useNotify } from "~/composables/useNotify";
@@ -60,7 +61,7 @@ const visibleItems = computed(() => {
 const STATUS_LABEL: Record<string, string> = { all: "Semua", aktif: "Aktif", selesai: "Selesai", draft: "Draft" };
 const STATUS_BADGE: Record<string, string> = {
   aktif: "status-approved",
-  selesai: "status-hadir",
+  selesai: "status-dark",
   draft: "status-pending",
 };
 
@@ -211,8 +212,8 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
   <AdminShell title="Manajemen Lomba" active-nav="/admin/lomba">
     <template #actions>
       <button type="button" class="btn btn-primary btn-sm" @click="openCreate">
-        <i class="fas fa-plus" aria-hidden="true" />
-        <span class="hidden sm:inline">Tambah Lomba</span>
+        <i class="fas fa-plus text-[11px]" aria-hidden="true" />
+        <span>Tambah Lomba</span>
       </button>
     </template>
 
@@ -225,71 +226,67 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
     />
 
     <template v-else>
-      <p class="text-xs sm:text-sm text-[#4B5563] mb-4">
-        Tambah, ubah jadwal/PJ, atur juara, atau selesaikan perlombaan.
-      </p>
-
-      <!-- Search + Sort row (Sort stays visible on mobile, never buried in horizontal scroll) -->
-      <div class="flex flex-col sm:flex-row gap-2.5 mb-3">
-        <div class="flex-1 relative">
-          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] text-sm" aria-hidden="true" />
+      <!-- Search + Filter + Sort Toolbar -->
+      <div class="flex flex-col lg:flex-row lg:items-center gap-3 mb-4">
+        <div class="search-festive flex-1">
+          <i class="fas fa-search search-icon" aria-hidden="true" />
           <input
             v-model="search"
             type="search"
             aria-label="Cari nama atau deskripsi lomba"
             placeholder="Cari nama atau deskripsi lomba..."
-            class="input !pl-10 !pr-10"
           />
           <button
             v-if="search"
             type="button"
             aria-label="Bersihkan pencarian"
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] flex items-center justify-center"
+            class="search-clear"
             @click="search = ''"
           >
             <i class="fas fa-xmark text-xs" aria-hidden="true" />
           </button>
         </div>
-        <div class="flex items-center gap-2">
-          <label for="lomba-sort" class="text-xs font-bold text-[#4B5563] whitespace-nowrap">Urutkan:</label>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter status lomba">
+            <button
+              v-for="s in (['all', 'aktif', 'selesai', 'draft'] as const)"
+              :key="s"
+              type="button"
+              :aria-pressed="statusFilter === s"
+              :class="['filter-pill', statusFilter === s ? 'filter-pill-active' : '']"
+              @click="statusFilter = s"
+            >
+              <span>{{ STATUS_LABEL[s] }}</span>
+              <span class="filter-pill-count">{{ statusCounts[s] ?? 0 }}</span>
+            </button>
+          </div>
+
           <select
             id="lomba-sort"
             v-model="sortBy"
-            class="input !w-auto !py-2.5 text-xs font-bold"
+            aria-label="Urutkan lomba"
+            class="input !w-auto !py-2 !rounded-full text-xs font-semibold"
           >
             <option value="urutan">Urutan Tampil</option>
             <option value="nama">Nama (A–Z)</option>
             <option value="peserta">Peserta Terbanyak</option>
           </select>
+
+          <button
+            v-if="hasFilter"
+            type="button"
+            class="text-xs font-semibold text-[#C8321A] hover:underline px-2 py-1"
+            @click="resetFilters"
+          >
+            Reset
+          </button>
         </div>
       </div>
 
-      <!-- Status Filter Pills -->
-      <div class="flex items-center gap-1.5 flex-wrap mb-4" role="group" aria-label="Filter status lomba">
-        <button
-          v-for="s in (['all', 'aktif', 'selesai', 'draft'] as const)"
-          :key="s"
-          type="button"
-          :aria-pressed="statusFilter === s"
-          :class="['filter-pill', statusFilter === s ? 'filter-pill-active' : '']"
-          @click="statusFilter = s"
-        >
-          <span>{{ STATUS_LABEL[s] }}</span>
-          <span class="filter-pill-count">{{ statusCounts[s] ?? 0 }}</span>
-        </button>
-        <button
-          v-if="hasFilter"
-          type="button"
-          class="text-xs font-bold text-primary hover:underline px-2 py-1 ml-1"
-          @click="resetFilters"
-        >
-          Reset filter
-        </button>
-      </div>
-
-      <div v-if="visibleItems.length === 0" class="card p-10 text-center text-[#4B5563]">
-        <i :class="['fas', items.length === 0 ? 'fa-trophy' : 'fa-search', 'text-4xl text-[#CBD5E1] mb-3 block']" aria-hidden="true" />
-        <strong class="block text-[#111827] text-base mb-1">
+      <div v-if="visibleItems.length === 0" class="card p-10 text-center text-[#475B53]">
+        <i :class="['fas', items.length === 0 ? 'fa-trophy' : 'fa-search', 'text-4xl text-[#D6E2DC] mb-3 block']" aria-hidden="true" />
+        <strong class="block text-[#11221C] text-base mb-1">
           {{ items.length === 0 ? "Belum ada lomba" : "Tidak ada lomba yang cocok" }}
         </strong>
         <p class="text-xs mb-4">
@@ -307,50 +304,50 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
         <article
           v-for="l in visibleItems"
           :key="l.id"
-          class="bg-white border border-[#E6E9EF] rounded-2xl p-4 shadow-sm hover:border-primary/60 hover:shadow-md transition-all flex flex-col gap-3"
+          class="bg-white border border-[#D6E2DC] rounded-[20px] p-5 shadow-sm hover:border-[#0B4F3A] hover:shadow-md transition-all flex flex-col gap-3.5"
         >
           <!-- Header -->
           <div class="flex items-start gap-3">
-            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-[#FFF1F1] to-[#FCD9D9] border border-[#F9C6C6] flex items-center justify-center text-2xl flex-shrink-0" aria-hidden="true">
+            <div class="w-12 h-12 rounded-2xl bg-[#EBF2EE] border border-[#D6E2DC] flex items-center justify-center text-2xl flex-shrink-0" aria-hidden="true">
               {{ l.emoji }}
             </div>
             <div class="flex-1 min-w-0">
-              <h2 class="font-extrabold text-[15px] text-[#111827] leading-snug mb-1.5 break-words">{{ l.nama }}</h2>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <!-- Read-only status pill (explicit actions live in footer) -->
-                <span class="status-badge" :class="STATUS_BADGE[l.status]">
-                  <i class="fas fa-circle text-[6px]" aria-hidden="true" />
+              <div class="flex items-start justify-between gap-2">
+                <h2 class="font-semibold text-[16px] text-[#11221C] leading-snug break-words">{{ l.nama }}</h2>
+                <span class="status-badge flex-shrink-0" :class="STATUS_BADGE[l.status]">
+                  <i class="fas fa-circle text-[5px]" aria-hidden="true" />
                   <span>{{ STATUS_LABEL[l.status] || l.status }}</span>
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px] text-[#5A6E66]">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5F8F6] border border-[#D6E2DC] font-medium">
+                  {{ l.faseEnabled ? "3 Fase" : "2 Fase" }}
+                </span>
+                <span class="tabular-nums font-medium">
+                  {{ counts[l.id] || 0 }} peserta · {{ juaraSummary[l.id]?.totalJuara || 0 }} juara
                 </span>
                 <span
                   v-if="l.pendaftaranDibuka === false"
-                  class="status-badge status-rejected"
+                  class="status-badge status-rejected !py-0.5"
                   title="Pendaftaran online ditutup"
                 >
                   <i class="fas fa-lock text-[9px]" aria-hidden="true" /> Tutup
-                </span>
-                <span
-                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
-                  :class="l.faseEnabled ? 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE]' : 'bg-[#F9FAFB] text-[#4B5563] border-[#E5E7EB]'"
-                >
-                  <i :class="['fas', l.faseEnabled ? 'fa-sitemap' : 'fa-stream', 'text-[9px]']" aria-hidden="true" />
-                  <span>{{ l.faseEnabled ? "3 Fase" : "2 Fase" }}</span>
                 </span>
               </div>
             </div>
           </div>
 
-          <p v-if="l.deskripsi" class="text-xs text-[#4B5563] leading-relaxed line-clamp-2">{{ l.deskripsi }}</p>
+          <p v-if="l.deskripsi" class="text-xs text-[#475B53] leading-relaxed line-clamp-2 m-0">{{ l.deskripsi }}</p>
 
           <!-- Categories + Jadwal -->
-          <div v-if="(l.kategoriEligible || []).length > 0" class="flex flex-col gap-1.5">
+          <div v-if="(l.kategoriEligible || []).length > 0" class="flex flex-wrap gap-1.5">
             <div
               v-for="g in groupKategoriByPublicName(
                 (l.kategoriEligible || []).filter((kid: string) => katMap.has(kid)),
                 katMap
               )"
               :key="g.publicName"
-              class="flex items-center gap-2 flex-wrap"
+              class="inline-flex items-center gap-1.5 bg-[#F5F8F6] border border-[#D6E2DC] rounded-full pr-2.5 py-0.5 pl-0.5"
             >
               <KatTag
                 size="sm"
@@ -360,79 +357,60 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
                 :color-border="katMap.get(g.kategoriIds[0])?.colorBorder"
               />
               <template v-for="j in uniqueJadwalsForGroup(l, g.kategoriIds)" :key="`${g.publicName}-${j.tanggal}`">
-                <span class="text-[11px] text-[#4B5563] flex items-center gap-1">
-                  <i class="far fa-calendar text-primary text-[10px]" aria-hidden="true" />
-                  <span class="font-semibold text-[#374151]">{{ formatTanggalLomba(j.tanggal, "short") }}</span>
-                  <span v-if="j.jam" class="text-[#6B7280]">· {{ j.jam }}</span>
+                <span class="text-[11px] text-[#475B53]">
+                  {{ formatTanggalLomba(j.tanggal, "short") }}<span v-if="j.jam"> · {{ j.jam }}</span>
                 </span>
               </template>
             </div>
           </div>
 
-          <!-- Stats + Actions pushed to card bottom for horizontal alignment -->
-          <div class="mt-auto pt-2.5 border-t border-[#F3F4F6] space-y-3">
-            <div class="flex items-center gap-4 text-xs text-[#374151]">
-              <div class="flex items-center gap-1.5">
-                <i class="fas fa-users text-[#6B7280]" aria-hidden="true" />
-                <span class="tabular-nums"><strong class="text-[#111827]">{{ counts[l.id] || 0 }}</strong> pendaftar</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <i class="fas fa-trophy text-[#6B7280]" aria-hidden="true" />
-                <span class="tabular-nums"><strong class="text-[#111827]">{{ juaraSummary[l.id]?.totalJuara || 0 }}</strong> juara</span>
-              </div>
-            </div>
+          <!-- Action Pills Footer -->
+          <div class="mt-auto pt-3 border-t border-[#EBF2EE] flex items-center gap-1.5 flex-wrap">
+            <NuxtLink
+              :to="`/admin/peserta/${l.id}`"
+              class="btn btn-secondary btn-sm no-underline !px-3"
+              :aria-label="`Lihat peserta ${l.nama}`"
+            >
+              <span>Peserta ({{ counts[l.id] || 0 }})</span>
+            </NuxtLink>
+            <NuxtLink
+              :to="`/admin/lomba/${l.id}/juara`"
+              class="btn btn-emerald btn-sm no-underline !px-3"
+              :aria-label="`Kelola juara ${l.nama}`"
+            >
+              <span>Kelola Juara</span>
+            </NuxtLink>
 
-            <div class="row-actions flex-wrap items-center">
-              <NuxtLink
-                :to="`/admin/peserta/${l.id}`"
-                class="icon-action info"
-                title="Lihat peserta"
-                :aria-label="`Lihat peserta ${l.nama}`"
-              >
-                <i class="fas fa-users text-xs" aria-hidden="true" />
-              </NuxtLink>
-              <NuxtLink
-                :to="`/admin/lomba/${l.id}/juara`"
-                class="icon-action success"
-                title="Kelola fase & juara"
-                :aria-label="`Kelola juara ${l.nama}`"
-              >
-                <i class="fas fa-trophy text-xs" aria-hidden="true" />
-              </NuxtLink>
-              <button
-                v-if="l.status === 'draft'"
-                type="button"
-                class="icon-action success"
-                title="Aktifkan & tampilkan ke publik"
-                :aria-label="`Aktifkan lomba ${l.nama}`"
-                :disabled="busy === l.id"
-                @click="aktifkanDraft(l)"
-              >
-                <i class="fas text-xs" :class="busy === l.id ? 'fa-spinner fa-spin' : 'fa-play'" aria-hidden="true" />
-              </button>
-              <button
-                v-else-if="l.status === 'aktif'"
-                type="button"
-                class="icon-action"
-                :class="juaraSummary[l.id]?.allReady ? 'success' : 'warn'"
-                :title="juaraSummary[l.id]?.allReady ? 'Selesaikan perlombaan (juara siap)' : 'Selesaikan perlombaan (juara belum lengkap)'"
-                :aria-label="`Selesaikan perlombaan ${l.nama}`"
-                :disabled="busy === l.id"
-                @click="selesaikanLomba(l)"
-              >
-                <i class="fas text-xs" :class="busy === l.id ? 'fa-spinner fa-spin' : 'fa-flag-checkered'" aria-hidden="true" />
-              </button>
-              <button
-                v-else-if="l.status === 'selesai'"
-                type="button"
-                class="icon-action info"
-                title="Buka kembali lomba (juara bisa diedit ulang)"
-                :aria-label="`Buka kembali lomba ${l.nama}`"
-                :disabled="busy === l.id"
-                @click="bukaKembaliLomba(l)"
-              >
-                <i class="fas text-xs" :class="busy === l.id ? 'fa-spinner fa-spin' : 'fa-lock-open'" aria-hidden="true" />
-              </button>
+            <button
+              v-if="l.status === 'draft'"
+              type="button"
+              class="btn btn-emerald-soft btn-sm !px-3"
+              :disabled="busy === l.id"
+              @click="aktifkanDraft(l)"
+            >
+              <span>Aktifkan</span>
+            </button>
+            <button
+              v-else-if="l.status === 'aktif'"
+              type="button"
+              class="btn btn-sm !px-3"
+              :class="juaraSummary[l.id]?.allReady ? 'btn-emerald-soft' : 'btn-soft'"
+              :disabled="busy === l.id"
+              @click="selesaikanLomba(l)"
+            >
+              <span>Selesaikan</span>
+            </button>
+            <button
+              v-else-if="l.status === 'selesai'"
+              type="button"
+              class="btn btn-secondary btn-sm !px-3"
+              :disabled="busy === l.id"
+              @click="bukaKembaliLomba(l)"
+            >
+              <span>Buka Kembali</span>
+            </button>
+
+            <div class="ml-auto flex items-center gap-1.5">
               <button
                 type="button"
                 class="icon-action"
@@ -445,7 +423,7 @@ function uniqueJadwalsForGroup(l: any, kategoriIds: string[]) {
               </button>
               <button
                 type="button"
-                class="icon-action danger ml-auto"
+                class="icon-action danger"
                 title="Hapus lomba"
                 :aria-label="`Hapus lomba ${l.nama}`"
                 :disabled="busy === l.id"

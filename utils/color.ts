@@ -44,26 +44,26 @@ export function pickReadableText(bgHex: string, preferredText?: string | null): 
     return preferredText;
   }
   const onWhite = contrastRatio(bgHex, "#FFFFFF");
-  const onDark = contrastRatio(bgHex, "#111827");
-  return onWhite >= onDark ? "#FFFFFF" : "#111827";
+  const onDark = contrastRatio(bgHex, "#11221C");
+  return onWhite >= onDark ? "#FFFFFF" : "#11221C";
 }
 
 /**
  * Compute safe active chip colors from a category's palette. If the category's
  * background is too light to distinguish from an inactive white chip (e.g.
- * white #FFFFFF for Remaja), falls back to the primary Merdeka red chip.
+ * white #FFFFFF for Remaja), falls back to the Zamrud brand chip.
  */
 export function activeChipStyle(kat?: {
   colorBg?: string | null;
   colorText?: string | null;
   colorBorder?: string | null;
 } | null): Record<string, string> {
-  const rawBg = kat?.colorBg || "#E11D1D";
+  const rawBg = kat?.colorBg || "#0B4F3A";
   const lum = hexLuminance(rawBg);
   // Very pale/white backgrounds would look identical to inactive white chips.
   if (lum > 0.88) {
     const fallbackBg =
-      kat?.colorText && hexLuminance(kat.colorText) < 0.45 ? kat.colorText : "#E11D1D";
+      kat?.colorText && hexLuminance(kat.colorText) < 0.45 ? kat.colorText : "#0B4F3A";
     return {
       background: fallbackBg,
       color: pickReadableText(fallbackBg),
@@ -82,7 +82,7 @@ export function activeChipStyle(kat?: {
 
 export function hexToRgba(hex: string, alpha: number): string {
   const full = expandHex(hex);
-  if (!full) return `rgba(225, 29, 29, ${alpha})`;
+  if (!full) return `rgba(11, 79, 58, ${alpha})`;
   const r = parseInt(full.slice(0, 2), 16);
   const g = parseInt(full.slice(2, 4), 16);
   const b = parseInt(full.slice(4, 6), 16);

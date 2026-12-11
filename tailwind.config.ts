@@ -1,7 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// Identical to Next.js tailwind config — same content paths adjusted for
-// Nuxt's directory structure (pages/ + layouts/ + components/ + composables/).
+// Zamrud Nusantara Edition — Concept B design system tokens
 const config: Config = {
   content: [
     "./app.vue",
@@ -17,30 +16,51 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Primary action CTA — Vermilion Merdeka
         primary: {
-          DEFAULT: "#E11D1D",
-          dark: "#9D1010",
-          light: "#FCE0E0",
+          DEFAULT: "#C8321A",
+          dark: "#9A2411",
+          light: "#FDF0EC",
+        },
+        // Brand institutional anchor — Zamrud Khatulistiwa
+        zamrud: {
+          DEFAULT: "#0B4F3A",
+          dark: "#063325",
+          soft: "#E3F2EC",
+        },
+        // Supporting festival semantics
+        vermilion: {
+          DEFAULT: "#C8321A",
+          dark: "#9A2411",
+          soft: "#FDF0EC",
+        },
+        marigold: {
+          DEFAULT: "#9A5804",
+          bright: "#F4B63D",
+          soft: "#FEF6E4",
+        },
+        tealbrand: {
+          DEFAULT: "#0E6B74",
+          soft: "#E7F6F8",
         },
         accent: {
-          DEFAULT: "#F18181",
-          light: "#FCE5E5",
+          DEFAULT: "#0B4F3A",
+          light: "#E3F2EC",
         },
-        ink: "#1A0303",
-        red: {
-          dark: "#9D1010",
-          DEFAULT: "#E11D1D",
-          mid: "#EC2929",
-          rose: "#F18181",
-          pink: "#F7B5B5",
-          light: "#FBE0E0",
+        ink: {
+          DEFAULT: "#11221C",
+          sec: "#475B53",
+          muted: "#5A6E66",
         },
-        background: "#FDF5F5",
+        sage: "#EBF2EE",
+        canvas: "#F5F8F6",
+        "border-subtle": "#D6E2DC",
+        background: "#F5F8F6",
         surface: "#FFFFFF",
       },
       fontFamily: {
         sans: [
-          '"Plus Jakarta Sans"',
+          '"Inter"',
           "-apple-system",
           "BlinkMacSystemFont",
           '"Segoe UI"',
@@ -53,15 +73,15 @@ const config: Config = {
         sm: "8px",
         DEFAULT: "12px",
         md: "12px",
-        lg: "14px",
-        xl: "16px",
-        "2xl": "20px",
+        lg: "16px",
+        xl: "20px",
+        "2xl": "24px",
       },
       boxShadow: {
-        sm: "0 1px 2px rgba(15, 23, 42, 0.05)",
-        DEFAULT: "0 4px 14px rgba(15, 23, 42, 0.06)",
-        md: "0 6px 20px rgba(15, 23, 42, 0.08)",
-        lg: "0 12px 32px rgba(15, 23, 42, 0.12)",
+        sm: "0 1px 2px rgba(17, 34, 28, 0.05)",
+        DEFAULT: "0 4px 16px rgba(17, 34, 28, 0.06)",
+        md: "0 8px 24px rgba(17, 34, 28, 0.08)",
+        lg: "0 16px 36px rgba(17, 34, 28, 0.12)",
       },
     },
   },

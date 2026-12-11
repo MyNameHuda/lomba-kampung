@@ -210,7 +210,7 @@ async function exportImage() {
         @click="exportImage"
       >
         <i :class="['fas', isExporting ? 'fa-spinner fa-spin' : 'fa-image']" aria-hidden="true" />
-        <span class="hidden md:inline">{{ isExporting ? "Render..." : "Image" }}</span>
+        <span class="hidden md:inline">{{ isExporting ? "Render..." : "Cetak PNG" }}</span>
       </button>
       <DownloadExcelButton
         variant="btn-secondary"
@@ -222,7 +222,7 @@ async function exportImage() {
       />
       <NuxtLink :to="`/admin/lomba/${lombaId}/juara`" class="btn btn-sm btn-primary no-underline">
         <i class="fas fa-trophy" aria-hidden="true" />
-        <span class="hidden sm:inline">Juara</span>
+        <span class="hidden sm:inline">Kelola Juara</span>
       </NuxtLink>
     </template>
 
@@ -235,73 +235,79 @@ async function exportImage() {
     />
 
     <template v-else>
-      <!-- Attendance Progress Card -->
-      <div v-if="totalPeserta > 0" class="card p-4 mb-4">
+      <!-- Attendance Progress Hero Card (Concept B) -->
+      <div v-if="totalPeserta > 0" class="card p-5 mb-5">
         <div class="flex flex-col sm:flex-row sm:items-center gap-4">
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between mb-1.5">
-              <span class="text-[11px] font-bold uppercase tracking-wide text-[#4B5563]">Kehadiran Peserta</span>
-              <span class="text-xs font-extrabold text-[#15803D] tabular-nums">{{ hadirPct }}%</span>
+              <span class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5A6E66]">
+                Kehadiran Peserta
+              </span>
+              <span class="text-xs font-bold text-[#0B4F3A] bg-[#E3F2EC] px-2.5 py-0.5 rounded-full tabular-nums">
+                {{ hadirPct }}% Hadir
+              </span>
             </div>
-            <div class="flex items-baseline gap-1.5 mb-2">
-              <span class="text-2xl font-extrabold text-[#111827] leading-none tabular-nums">{{ totalHadir }}</span>
-              <span class="text-xs text-[#4B5563]">/ {{ totalPeserta }} peserta hadir</span>
+            <div class="flex items-baseline gap-2 mb-3">
+              <span class="text-3xl font-semibold tracking-tight text-[#0B4F3A] leading-none tabular-nums">
+                {{ totalHadir }}
+              </span>
+              <span class="text-xs font-medium text-[#475B53]">dari {{ totalPeserta }} peserta disetujui</span>
             </div>
-            <div class="h-2 bg-[#F3F4F6] rounded-full overflow-hidden">
+            <div class="h-2.5 bg-[#EBF2EE] rounded-full overflow-hidden">
               <div
-                class="h-full rounded-full transition-all duration-500 ease-out bg-gradient-to-r from-[#15803D] to-[#22C55E]"
+                class="h-full rounded-full transition-all duration-500 ease-out bg-[#0B4F3A]"
                 :style="{ width: `${hadirPct}%` }"
               />
             </div>
           </div>
-          <div class="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto flex-shrink-0">
-            <div class="text-center min-w-[78px] px-3 py-2 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0]">
-              <div class="text-[10px] font-bold uppercase tracking-wide text-[#15803D]">Hadir</div>
-              <div class="text-xl font-extrabold text-[#15803D] leading-tight mt-0.5 tabular-nums">{{ totalHadir }}</div>
+          <div class="grid grid-cols-2 sm:flex gap-2.5 w-full sm:w-auto flex-shrink-0">
+            <div class="text-center min-w-[96px] px-4 py-2.5 rounded-2xl bg-[#E3F2EC] border border-[#B4DCCB]">
+              <div class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#0B4F3A]">Hadir</div>
+              <div class="text-2xl font-semibold text-[#0B4F3A] leading-tight mt-0.5 tabular-nums">{{ totalHadir }}</div>
             </div>
             <div
-              class="text-center min-w-[78px] px-3 py-2 rounded-xl border"
-              :class="totalAbsen > 0 ? 'bg-[#FEF2F2] border-[#FECACA]' : 'bg-[#F9FAFB] border-[#E5E7EB]'"
+              class="text-center min-w-[96px] px-4 py-2.5 rounded-2xl border"
+              :class="totalAbsen > 0 ? 'bg-[#FDF0EC] border-[#F2C4B8]' : 'bg-[#F5F8F6] border-[#D6E2DC]'"
             >
               <div
-                class="text-[10px] font-bold uppercase tracking-wide"
-                :class="totalAbsen > 0 ? 'text-[#991B1B]' : 'text-[#6B7280]'"
+                class="text-[10px] font-semibold uppercase tracking-[0.06em]"
+                :class="totalAbsen > 0 ? 'text-[#C8321A]' : 'text-[#5A6E66]'"
               >
                 Belum Hadir
               </div>
               <div
-                class="text-xl font-extrabold leading-tight mt-0.5 tabular-nums"
-                :class="totalAbsen > 0 ? 'text-[#991B1B]' : 'text-[#6B7280]'"
+                class="text-2xl font-semibold leading-tight mt-0.5 tabular-nums"
+                :class="totalAbsen > 0 ? 'text-[#C8321A]' : 'text-[#5A6E66]'"
               >
                 {{ totalAbsen }}
               </div>
             </div>
           </div>
         </div>
-        <p v-if="totalAbsen > 0" class="text-xs text-[#4B5563] mt-3 pt-3 border-t border-[#F3F4F6] flex items-start gap-2">
-          <i class="fas fa-circle-info text-primary mt-0.5 flex-shrink-0" aria-hidden="true" />
+        <p v-if="totalAbsen > 0" class="text-xs text-[#475B53] mt-4 pt-3.5 border-t border-[#EBF2EE] flex items-start gap-2">
+          <i class="fas fa-circle-info text-[#0B4F3A] mt-0.5 flex-shrink-0" aria-hidden="true" />
           <span>
-            <strong class="text-[#111827]">{{ totalAbsen }}</strong> peserta belum hadir. Tekan tombol
-            <strong class="text-[#15803D]">✓ Hadir</strong> pada baris peserta saat registrasi ulang di lokasi.
+            <strong class="text-[#11221C]">{{ totalAbsen }}</strong> peserta belum check-in. Tekan tombol
+            <strong class="text-[#0B4F3A]">Tandai Hadir</strong> saat registrasi ulang di lokasi.
           </span>
         </p>
       </div>
 
       <!-- Search + Filters -->
-      <div v-if="totalPeserta > 0" class="mb-4 space-y-2.5">
+      <div v-if="totalPeserta > 0" class="mb-5 space-y-3">
         <div class="relative">
-          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] text-sm" aria-hidden="true" />
+          <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-[#5A6E66] text-sm" aria-hidden="true" />
           <input
             v-model="search"
             type="search"
             aria-label="Cari nama atau nomor peserta"
             placeholder="Cari nama atau nomor peserta..."
-            class="input !pl-10 !pr-10"
+            class="input !rounded-full !pl-10 !pr-10"
           />
           <button
             v-if="search"
             type="button"
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full hover:bg-[#EBF2EE] text-[#5A6E66] hover:text-[#11221C] flex items-center justify-center"
             aria-label="Bersihkan pencarian"
             @click="search = ''"
           >
@@ -311,7 +317,7 @@ async function exportImage() {
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
           <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter status kehadiran">
-            <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wider mr-0.5">Status</span>
+            <span class="text-[11px] font-semibold text-[#5A6E66] uppercase tracking-wider mr-0.5">Status</span>
             <button
               v-for="opt in [
                 { key: 'all', label: 'Semua', count: totalPeserta },
@@ -328,9 +334,9 @@ async function exportImage() {
               <span class="filter-pill-count">{{ opt.count }}</span>
             </button>
           </div>
-          <span class="hidden sm:block w-px h-5 bg-[#E5E7EB]" aria-hidden="true" />
+          <span class="hidden sm:block w-px h-5 bg-[#D6E2DC]" aria-hidden="true" />
           <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter jenis kelamin">
-            <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wider mr-0.5">JK</span>
+            <span class="text-[11px] font-semibold text-[#5A6E66] uppercase tracking-wider mr-0.5">JK</span>
             <button
               v-for="opt in [
                 { key: 'all', label: 'Semua' },
@@ -348,7 +354,7 @@ async function exportImage() {
             <button
               v-if="filterActive"
               type="button"
-              class="ml-auto sm:ml-2 text-xs text-primary font-bold hover:underline inline-flex items-center gap-1"
+              class="ml-auto sm:ml-2 text-xs text-[#C8321A] font-semibold hover:underline inline-flex items-center gap-1"
               @click="resetFilters"
             >
               <i class="fas fa-rotate-left text-[10px]" aria-hidden="true" /> Reset
@@ -356,18 +362,18 @@ async function exportImage() {
           </div>
         </div>
 
-        <div v-if="filterActive" class="text-xs text-[#4B5563]">
-          Menampilkan <strong class="text-[#111827]">{{ filteredCount }}</strong> dari {{ totalPeserta }} peserta
+        <div v-if="filterActive" class="text-xs text-[#475B53]">
+          Menampilkan <strong class="text-[#11221C]">{{ filteredCount }}</strong> dari {{ totalPeserta }} peserta
         </div>
       </div>
 
       <!-- Empty: no approved participants -->
       <div v-if="totalPeserta === 0" class="card p-10 text-center">
-        <div class="w-16 h-16 rounded-2xl bg-[#FFF5F5] border border-[#FECACA] mx-auto mb-3 flex items-center justify-center text-3xl text-primary" aria-hidden="true">
+        <div class="w-16 h-16 rounded-2xl bg-[#E3F2EC] border border-[#B4DCCB] mx-auto mb-3.5 flex items-center justify-center text-3xl text-[#0B4F3A]" aria-hidden="true">
           <i class="fas fa-user-check" />
         </div>
-        <strong class="block text-[#111827] text-base mb-1">Belum ada peserta disetujui</strong>
-        <p class="text-xs text-[#4B5563] mb-4 max-w-[320px] mx-auto">
+        <strong class="block text-[#11221C] text-base mb-1">Belum ada peserta disetujui</strong>
+        <p class="text-xs text-[#475B53] mb-4 max-w-[340px] mx-auto">
           Peserta baru yang menunggu verifikasi ada di halaman Approval, atau tambah langsung lewat Input Manual.
         </p>
         <div class="flex items-center justify-center gap-2 flex-wrap">
@@ -381,9 +387,9 @@ async function exportImage() {
       </div>
 
       <!-- Empty: filtered -->
-      <div v-else-if="filteredSections.length === 0" class="card p-10 text-center text-[#4B5563]">
-        <i class="fas fa-search text-4xl text-[#CBD5E1] mb-3 block" aria-hidden="true" />
-        <strong class="block text-[#111827] text-base mb-1">Tidak ada hasil cocok</strong>
+      <div v-else-if="filteredSections.length === 0" class="card p-10 text-center text-[#475B53]">
+        <i class="fas fa-search text-4xl text-[#B8CBC1] mb-3 block" aria-hidden="true" />
+        <strong class="block text-[#11221C] text-base mb-1">Tidak ada hasil cocok</strong>
         <p class="text-xs mb-3">Coba ubah kata kunci pencarian atau filter status.</p>
         <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">
           <i class="fas fa-rotate-left" aria-hidden="true" /> Reset filter
@@ -391,16 +397,16 @@ async function exportImage() {
       </div>
 
       <!-- Peserta Sections -->
-      <div v-else class="space-y-5">
+      <div v-else class="space-y-6">
         <section v-for="s in filteredSections" :key="s.publicName">
           <div class="flex items-center gap-2 mb-2.5 px-1">
-            <h2 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">{{ s.publicName }}</h2>
-            <span class="text-[11px] font-bold bg-[#F3F4F6] text-[#374151] px-2.5 py-0.5 rounded-full tabular-nums">
+            <h2 class="text-xs font-semibold text-[#11221C] uppercase tracking-[0.06em]">{{ s.publicName }}</h2>
+            <span class="text-[11px] font-semibold bg-[#EBF2EE] text-[#475B53] px-2.5 py-0.5 rounded-full tabular-nums">
               {{ s.peserta.length }} orang
             </span>
             <span
               v-if="sectionStats(s.peserta).had > 0"
-              class="text-[11px] font-bold bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums"
+              class="text-[11px] font-semibold bg-[#E3F2EC] text-[#0B4F3A] px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums"
             >
               <i class="fas fa-check text-[9px]" aria-hidden="true" />
               <span>{{ sectionStats(s.peserta).had }} hadir</span>
@@ -421,19 +427,23 @@ async function exportImage() {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="p in s.peserta" :key="p.id">
-                  <td class="font-mono text-xs text-[#4B5563]" :title="p.nomor">{{ shortNomor(p.nomor) }}</td>
-                  <td class="font-bold text-[#111827]">{{ p.nama }}</td>
+                <tr
+                  v-for="p in s.peserta"
+                  :key="p.id"
+                  :class="!p.hadir ? 'bg-[#FDF0EC]/45' : ''"
+                >
+                  <td class="font-mono text-xs font-semibold text-[#0B4F3A]" :title="p.nomor">{{ shortNomor(p.nomor) }}</td>
+                  <td class="font-semibold text-[#11221C]">{{ p.nama }}</td>
                   <td>
                     <span
                       :class="['jk-pill', p.jenisKelamin === 'L' ? 'jk-pill-l' : 'jk-pill-p']"
                       :title="p.jenisKelamin === 'L' ? 'Laki-laki' : 'Perempuan'"
                     >
                       <i :class="['fas', p.jenisKelamin === 'L' ? 'fa-mars' : 'fa-venus']" aria-hidden="true" />
-                      <span class="font-bold">{{ p.jenisKelamin }}</span>
+                      <span class="font-semibold">{{ p.jenisKelamin }}</span>
                     </span>
                   </td>
-                  <td class="tabular-nums">{{ p.umur }} th</td>
+                  <td class="tabular-nums text-[#475B53]">{{ p.umur }} th</td>
                   <td>
                     <span :class="['status-badge', p.hadir ? 'status-approved' : 'status-rejected']">
                       <i :class="['fas', p.hadir ? 'fa-check' : 'fa-clock', 'text-[9px]']" aria-hidden="true" />
@@ -441,22 +451,23 @@ async function exportImage() {
                     </span>
                   </td>
                   <td>
-                    <div class="row-actions justify-end">
+                    <div class="row-actions justify-end items-center">
                       <button
                         type="button"
                         :disabled="busyId === p.id"
-                        :class="['icon-action', p.hadir ? 'warn' : 'approve']"
-                        :title="p.hadir ? 'Batalkan kehadiran' : 'Tandai hadir'"
+                        :class="['btn btn-sm', p.hadir ? 'btn-emerald-soft' : 'btn-emerald']"
+                        :title="p.hadir ? 'Klik untuk batalkan kehadiran' : 'Tandai peserta hadir'"
                         :aria-label="p.hadir ? `Batalkan kehadiran ${p.nama}` : `Tandai ${p.nama} hadir`"
                         @click="toggleHadir(p)"
                       >
                         <i
                           :class="[
-                            'fas text-xs',
-                            busyId === p.id ? 'fa-spinner fa-spin' : p.hadir ? 'fa-rotate-left' : 'fa-check',
+                            'fas text-[11px]',
+                            busyId === p.id ? 'fa-spinner fa-spin' : p.hadir ? 'fa-check-double' : 'fa-check',
                           ]"
                           aria-hidden="true"
                         />
+                        <span>{{ p.hadir ? "Sudah Hadir" : "Tandai Hadir" }}</span>
                       </button>
                       <button
                         type="button"
@@ -475,36 +486,38 @@ async function exportImage() {
             </table>
           </div>
 
-          <!-- Sleek Mobile Cards (Name-first, compact 2-row ergonomics) -->
-          <div class="md:hidden space-y-2">
+          <!-- Sleek Mobile 1-Tap Attendance Cards -->
+          <div class="md:hidden space-y-2.5">
             <div
               v-for="p in s.peserta"
               :key="p.id"
-              class="bg-white border border-[#E6E9EF] rounded-xl p-3.5 shadow-sm flex items-center gap-3"
+              class="rounded-2xl p-3.5 border transition-colors flex flex-col gap-3"
+              :class="p.hadir ? 'bg-white border-[#D6E2DC]' : 'bg-[#FDF0EC]/50 border-[#F2C4B8]'"
             >
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="font-extrabold text-sm text-[#111827] truncate">{{ p.nama }}</span>
-                  <span :class="['status-badge flex-shrink-0', p.hadir ? 'status-approved' : 'status-rejected']">
-                    {{ p.hadir ? "Hadir" : "Absen" }}
-                  </span>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold text-sm text-[#11221C] truncate">{{ p.nama }}</div>
+                  <div class="flex items-center gap-2 mt-1.5 text-xs text-[#475B53] flex-wrap">
+                    <span class="font-mono text-[11px] bg-[#EBF2EE] text-[#0B4F3A] px-2 py-0.5 rounded-full font-semibold" :title="p.nomor">
+                      {{ shortNomor(p.nomor) }}
+                    </span>
+                    <span :class="['jk-pill', p.jenisKelamin === 'L' ? 'jk-pill-l' : 'jk-pill-p']">
+                      <i :class="['fas', p.jenisKelamin === 'L' ? 'fa-mars' : 'fa-venus']" aria-hidden="true" />
+                      <span class="font-semibold">{{ p.jenisKelamin }}</span>
+                    </span>
+                    <span class="tabular-nums">{{ p.umur }} th</span>
+                  </div>
                 </div>
-                <div class="flex items-center gap-2 mt-1 text-xs text-[#4B5563]">
-                  <span class="font-mono text-[11px] bg-[#F3F4F6] px-1.5 py-0.5 rounded font-semibold" :title="p.nomor">
-                    {{ shortNomor(p.nomor) }}
-                  </span>
-                  <span :class="['jk-pill', p.jenisKelamin === 'L' ? 'jk-pill-l' : 'jk-pill-p']">
-                    <i :class="['fas', p.jenisKelamin === 'L' ? 'fa-mars' : 'fa-venus']" aria-hidden="true" />
-                    <span class="font-bold">{{ p.jenisKelamin }}</span>
-                  </span>
-                  <span class="tabular-nums">{{ p.umur }} th</span>
-                </div>
+                <span :class="['status-badge flex-shrink-0', p.hadir ? 'status-approved' : 'status-rejected']">
+                  {{ p.hadir ? "Hadir" : "Belum Hadir" }}
+                </span>
               </div>
-              <div class="flex items-center gap-1.5 flex-shrink-0">
+
+              <div class="flex items-center gap-2 pt-2.5 border-t border-[#EBF2EE]">
                 <button
                   type="button"
                   :disabled="busyId === p.id"
-                  :class="['icon-action !w-10 !h-10', p.hadir ? 'warn' : 'approve']"
+                  :class="['btn btn-sm flex-1', p.hadir ? 'btn-emerald-soft' : 'btn-emerald']"
                   :aria-label="p.hadir ? `Batalkan kehadiran ${p.nama}` : `Tandai ${p.nama} hadir`"
                   @click="toggleHadir(p)"
                 >
@@ -515,15 +528,16 @@ async function exportImage() {
                     ]"
                     aria-hidden="true"
                   />
+                  <span>{{ p.hadir ? "Batalkan Hadir" : "Tandai Hadir" }}</span>
                 </button>
                 <button
                   type="button"
                   :disabled="busyId === p.id"
-                  class="icon-action danger !w-10 !h-10"
+                  class="icon-action danger !w-9 !h-9 flex-shrink-0"
                   :aria-label="`Hapus ${p.nama}`"
                   @click="deleteP(p)"
                 >
-                  <i class="fas fa-trash" aria-hidden="true" />
+                  <i class="fas fa-trash text-xs" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -533,7 +547,7 @@ async function exportImage() {
     </template>
   </AdminShell>
 
-  <!-- Branded off-screen printable card for PNG export -->
+  <!-- Branded off-screen printable card for PNG export (Zamrud Nusantara) -->
   <div
     v-if="hiddenPrintData"
     aria-hidden="true"
@@ -587,60 +601,60 @@ async function exportImage() {
 <style>
 .peserta-print-card {
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  border-radius: 12px;
+  border: 1px solid #D6E2DC;
+  border-radius: 16px;
   overflow: hidden;
   width: 720px;
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-  color: #1F2937;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color: #11221C;
 }
 .peserta-print-header {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 20px 24px;
-  background: linear-gradient(135deg, #D91B1B 0%, #9D1010 100%);
+  background: linear-gradient(135deg, #0B4F3A 0%, #063325 100%);
   color: #FFFFFF;
 }
 .peserta-print-emoji { font-size: 36px; line-height: 1; flex-shrink: 0; }
-.peserta-print-title { font-size: 21px; font-weight: 800; margin: 0; color: #FFFFFF; }
-.peserta-print-sub { font-size: 12px; color: rgba(255, 255, 255, 0.9); margin-top: 3px; }
+.peserta-print-title { font-size: 21px; font-weight: 700; margin: 0; color: #FFFFFF; letter-spacing: -0.02em; }
+.peserta-print-sub { font-size: 12px; color: #D1FAE5; margin-top: 3px; }
 .peserta-print-body { padding: 20px 24px; font-size: 13px; }
 .peserta-print-section { margin-bottom: 20px; }
 .peserta-print-section-title {
-  font-size: 13px; font-weight: 800; text-transform: uppercase;
-  color: #9D1010; margin: 0 0 8px;
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  color: #0B4F3A; margin: 0 0 8px;
   display: flex; align-items: center; gap: 8px;
 }
 .peserta-print-section-count {
-  font-size: 11px; font-weight: 700; color: #374151;
-  background: #F3F4F6; padding: 2px 8px; border-radius: 999px; text-transform: none;
+  font-size: 11px; font-weight: 600; color: #475B53;
+  background: #EBF2EE; padding: 2px 10px; border-radius: 999px; text-transform: none;
 }
 .peserta-print-table {
   width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed;
 }
-.peserta-print-table thead { background: #FEF2F2; }
+.peserta-print-table thead { background: #EBF2EE; }
 .peserta-print-th-no, .peserta-print-th-nama, .peserta-print-th-jk, .peserta-print-th-umur, .peserta-print-th-status {
-  padding: 8px 8px; text-align: left; font-weight: 700; color: #9D1010;
-  font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
-  border-bottom: 1.5px solid #FECACA;
+  padding: 8px 8px; text-align: left; font-weight: 700; color: #0B4F3A;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;
+  border-bottom: 1.5px solid #B4DCCB;
 }
 .peserta-print-th-no { width: 42px; }
 .peserta-print-th-jk { width: 46px; }
 .peserta-print-th-umur { width: 68px; }
 .peserta-print-th-status { width: 78px; }
 .peserta-print-td-no, .peserta-print-td-nama, .peserta-print-td-jk, .peserta-print-td-umur, .peserta-print-td-status {
-  padding: 8px 8px; border-bottom: 1px solid #F3F4F6; font-variant-numeric: tabular-nums;
+  padding: 8px 8px; border-bottom: 1px solid #EBF2EE; font-variant-numeric: tabular-nums;
 }
-.peserta-print-td-no { color: #6B7280; }
-.peserta-print-td-nama { font-weight: 700; color: #111827; word-break: break-word; }
-.peserta-print-td-jk { font-weight: 700; color: #374151; }
-.peserta-print-td-umur { color: #374151; }
+.peserta-print-td-no { color: #5A6E66; }
+.peserta-print-td-nama { font-weight: 600; color: #11221C; word-break: break-word; }
+.peserta-print-td-jk { font-weight: 600; color: #475B53; }
+.peserta-print-td-umur { color: #475B53; }
 .peserta-print-td-status { font-weight: 700; }
-.peserta-print-td-status.is-hadir { color: #15803D; }
-.peserta-print-td-status.is-absen { color: #B91C1C; }
+.peserta-print-td-status.is-hadir { color: #0B4F3A; }
+.peserta-print-td-status.is-absen { color: #C8321A; }
 .peserta-print-footer {
-  margin: 18px 0 0; padding-top: 12px; border-top: 1px solid #E5E7EB;
-  font-size: 11px; color: #6B7280; text-align: center;
+  margin: 18px 0 0; padding-top: 12px; border-top: 1px solid #D6E2DC;
+  font-size: 11px; color: #5A6E66; text-align: center;
 }
 </style>

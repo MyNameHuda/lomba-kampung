@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
-// Admin approval queue — non-colliding sticky bulk bar, mobile-friendly card
-// layout, semantic confirmable Reject (amber) vs Delete (red), ?lomba= deep-link.
+// Admin approval queue — Concept B Zamrud Nusantara Edition.
+// Preserves bulk approve/reject/delete, ?lomba= deep-linking, search, grouped lomba sections,
+// and thumb-friendly mobile action cards.
 import AdminShell from "~/components/AdminShell.vue";
 import { useNotify } from "~/composables/useNotify";
 import { getInitials, timeAgo, shortNomor } from "~/utils/format";
@@ -68,7 +69,6 @@ const someSelected = computed(
   () => visibleItems.value.some((p) => selected.value.has(p.id)) && !allSelected.value
 );
 
-// Only show lomba pills that actually have pending registrants (or are currently filtered)
 const lombaFilterOpts = computed(() => {
   const countsByLomba = new Map<number, number>();
   for (const p of items.value) {
@@ -173,7 +173,16 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
 </script>
 
 <template>
-  <AdminShell title="Approval Pendaftar" active-nav="/admin/approval">
+  <AdminShell
+    :title="items.length > 0 ? `Antrean Approval · ${items.length} Menunggu` : 'Approval Pendaftar'"
+    active-nav="/admin/approval"
+  >
+    <template #actions>
+      <span v-if="items.length > 0" class="status-badge status-pending !py-2 !px-3.5 text-xs">
+        {{ items.length }} Menunggu · {{ uniqueLombaCount }} Lomba
+      </span>
+    </template>
+
     <StateError
       v-if="error"
       title="Gagal Memuat Antrean Approval"
@@ -183,40 +192,20 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
     />
 
     <template v-else>
-      <p class="text-xs sm:text-sm text-[#4B5563] mb-4">
-        Verifikasi pendaftar baru dari halaman publik. Peserta yang disetujui akan otomatis tampil di daftar lomba.
-      </p>
-
-      <!-- Stats summary -->
-      <div v-if="items.length > 0" class="card p-4 mb-4">
-        <div class="flex items-center gap-5 flex-wrap">
-          <div>
-            <div class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide">Menunggu</div>
-            <div class="text-2xl font-extrabold text-[#B45309] leading-none mt-1 tabular-nums">{{ items.length }}</div>
-          </div>
-          <div class="w-px h-10 bg-[#E5E7EB]" />
-          <div>
-            <div class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wide">Lomba</div>
-            <div class="text-2xl font-extrabold text-[#111827] leading-none mt-1 tabular-nums">{{ uniqueLombaCount }}</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Search + active lomba filters -->
-      <div v-if="items.length > 0 || filterActive" class="mb-4 space-y-2.5">
-        <div class="relative">
-          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280] text-sm" aria-hidden="true" />
+      <!-- Search + Lomba Filter Capsules -->
+      <div v-if="items.length > 0 || filterActive" class="mb-4 space-y-3">
+        <div class="search-festive">
+          <i class="fas fa-search search-icon" aria-hidden="true" />
           <input
             v-model="search"
             type="search"
             aria-label="Cari nama atau nomor pendaftar"
             placeholder="Cari nama atau nomor pendaftar..."
-            class="input !pl-10 !pr-10"
           />
           <button
             v-if="search"
             type="button"
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full hover:bg-[#F3F4F6] text-[#6B7280] hover:text-[#111827] flex items-center justify-center"
+            class="search-clear"
             aria-label="Bersihkan pencarian"
             @click="search = ''"
           >
@@ -225,7 +214,6 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
         </div>
 
         <div v-if="lombaFilterOpts.length > 1" class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter berdasarkan lomba">
-          <span class="text-[11px] font-bold text-[#4B5563] uppercase tracking-wider mr-0.5">Lomba</span>
           <button
             v-for="opt in lombaFilterOpts"
             :key="opt.key"
@@ -241,7 +229,7 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
           <button
             v-if="filterActive"
             type="button"
-            class="ml-auto text-xs text-primary font-bold hover:underline inline-flex items-center gap-1"
+            class="ml-auto text-xs text-[#C8321A] font-semibold hover:underline inline-flex items-center gap-1"
             @click="resetFilters"
           >
             <i class="fas fa-rotate-left text-[10px]" aria-hidden="true" /> Reset
@@ -249,31 +237,26 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
         </div>
       </div>
 
-      <!-- Sticky Bulk Action Bar (offset cleanly below z-30 admin-topbar!) -->
+      <!-- Sticky Marigold Bulk Action Bar -->
       <div
         v-if="selected.size > 0"
-        class="bg-[#FFFBEB] border border-[#FCD34D] rounded-xl p-3 mb-4 flex items-center gap-2 flex-wrap sticky top-[62px] z-20 shadow-md"
+        class="bg-[#FEF6E4] border border-[#F4B63D] rounded-2xl p-3.5 mb-4 flex items-center gap-2 flex-wrap sticky top-[68px] z-20 shadow-md"
       >
-        <strong class="text-xs text-[#92400E] inline-flex items-center gap-1.5 mr-1">
+        <strong class="text-xs text-[#9A5804] inline-flex items-center gap-1.5 mr-1">
           <i class="fas fa-check-square" aria-hidden="true" />
-          <span>{{ selected.size }} dipilih</span>
+          <span>{{ selected.size }} pendaftar dipilih</span>
         </strong>
-        <button type="button" class="btn btn-sm btn-success" :disabled="busy" @click="bulkAction('approve')">
+        <button type="button" class="btn btn-sm btn-emerald" :disabled="busy" @click="bulkAction('approve')">
           <i class="fas" :class="busy ? 'fa-spinner fa-spin' : 'fa-check'" aria-hidden="true" />
-          <span>Setujui</span>
+          <span>Setujui Semua ({{ selected.size }})</span>
         </button>
-        <button
-          type="button"
-          class="btn btn-sm bg-[#B45309] hover:bg-[#92400E] text-white"
-          :disabled="busy"
-          @click="bulkAction('reject')"
-        >
-          <i class="fas fa-ban" aria-hidden="true" />
+        <button type="button" class="btn btn-sm btn-secondary" :disabled="busy" @click="bulkAction('reject')">
+          <i class="fas fa-ban text-[#9A5804]" aria-hidden="true" />
           <span>Tolak</span>
         </button>
-        <button type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="bulkAction('delete')">
+        <button type="button" class="btn btn-sm btn-soft" :disabled="busy" @click="bulkAction('delete')">
           <i class="fas fa-trash" aria-hidden="true" />
-          <span>Hapus</span>
+          <span>Hapus Permanen</span>
         </button>
         <button
           type="button"
@@ -281,59 +264,60 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
           :disabled="busy"
           @click="clearSelection"
         >
-          Batal pilih
+          Batal Pilih
         </button>
       </div>
 
       <!-- Empty: all clear -->
-      <div v-if="items.length === 0" class="card p-10 text-center text-[#4B5563]">
-        <div class="w-16 h-16 rounded-2xl bg-[#DCFCE7] mx-auto mb-3 flex items-center justify-center text-3xl text-[#15803D]" aria-hidden="true">
+      <div v-if="items.length === 0" class="card p-10 text-center text-[#475B53]">
+        <div class="w-16 h-16 rounded-2xl bg-[#E3F2EC] mx-auto mb-3 flex items-center justify-center text-3xl text-[#0B4F3A]" aria-hidden="true">
           <i class="fas fa-check-circle" />
         </div>
-        <strong class="block text-[#111827] text-base mb-1">Antrean approval bersih!</strong>
+        <strong class="block text-[#11221C] text-base mb-1">Antrean approval bersih</strong>
         <p class="text-xs">Semua pendaftar sudah diverifikasi. Belum ada pendaftar pending saat ini.</p>
       </div>
 
       <!-- Empty: filtered out -->
-      <div v-else-if="visibleItems.length === 0" class="card p-10 text-center text-[#4B5563]">
-        <i class="fas fa-search text-4xl text-[#CBD5E1] mb-3 block" aria-hidden="true" />
-        <strong class="block text-[#111827] text-base mb-1">Tidak ada hasil cocok</strong>
+      <div v-else-if="visibleItems.length === 0" class="card p-10 text-center text-[#475B53]">
+        <i class="fas fa-search text-4xl text-[#D6E2DC] mb-3 block" aria-hidden="true" />
+        <strong class="block text-[#11221C] text-base mb-1">Tidak ada hasil cocok</strong>
         <p class="text-xs mb-3">Coba kata kunci atau filter lomba lainnya.</p>
         <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">
-          <i class="fas fa-rotate-left" aria-hidden="true" /> Reset filter
+          <i class="fas fa-rotate-left" aria-hidden="true" /> Reset Filter
         </button>
       </div>
 
       <!-- Grouped Pending List -->
       <div v-else class="space-y-4">
-        <label class="bg-white border border-[#E6E9EF] rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer select-none shadow-sm">
+        <label class="bg-white border border-[#D6E2DC] rounded-2xl px-4 py-3 flex items-center gap-2.5 cursor-pointer select-none shadow-sm">
           <input
             type="checkbox"
-            class="w-4 h-4 accent-primary cursor-pointer"
+            class="w-4 h-4 accent-[#0B4F3A] cursor-pointer"
             :checked="allSelected"
             :indeterminate="someSelected"
             @change="toggleAll"
           />
-          <span class="text-xs font-bold text-[#111827]">Pilih semua yang tampil ({{ visibleItems.length }})</span>
+          <span class="text-xs font-semibold text-[#11221C]">Pilih semua yang tampil ({{ visibleItems.length }})</span>
         </label>
 
-        <div v-for="group in groupedByLomba" :key="group.lombaId" class="space-y-2">
+        <div v-for="group in groupedByLomba" :key="group.lombaId" class="space-y-2.5">
           <div class="lomba-section-header">
             <span class="ls-emoji" aria-hidden="true">{{ lombaMap.get(group.lombaId)?.emoji }}</span>
             <span class="ls-nama">{{ lombaMap.get(group.lombaId)?.nama }}</span>
-            <span class="ls-count">{{ group.rows.length }}</span>
+            <span class="ls-count">{{ group.rows.length }} antrean</span>
           </div>
 
           <div
             v-for="p in group.rows"
             :key="p.id"
             class="pendaftar-card"
-            :style="{ '--accent': p.kategoriColor }"
+            :class="selected.has(p.id) ? '!bg-[#E3F2EC]/65 !border-[#0B4F3A]/45' : ''"
+            :style="{ '--accent': selected.has(p.id) ? '#0B4F3A' : (p.kategoriColor || '#0B4F3A') }"
           >
             <div class="pc-top items-center">
               <input
                 type="checkbox"
-                class="w-4 h-4 accent-primary cursor-pointer flex-shrink-0"
+                class="w-4 h-4 accent-[#0B4F3A] cursor-pointer flex-shrink-0"
                 :checked="selected.has(p.id)"
                 :aria-label="`Pilih ${p.nama}`"
                 @change="toggleOne(p.id)"
@@ -341,36 +325,38 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
               <div class="pc-avatar hidden sm:flex" aria-hidden="true">{{ getInitials(p.nama) }}</div>
               <div class="pc-identity">
                 <div class="pc-nama">{{ p.nama }}</div>
-                <div class="text-xs text-[#4B5563] mt-0.5 flex items-center gap-1.5 flex-wrap">
-                  <span class="font-mono text-[11px] bg-[#F3F4F6] px-1.5 py-0.5 rounded font-semibold" :title="p.nomor">
+                <div class="text-xs text-[#475B53] mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <span class="font-mono text-[11px] bg-[#EBF2EE] text-[#0B4F3A] px-2 py-0.5 rounded-full font-semibold" :title="p.nomor">
                     {{ shortNomor(p.nomor) }}
                   </span>
                   <span>{{ p.umur }} th</span>
-                  <span class="text-[#CBD5E1]">·</span>
+                  <span class="text-[#D6E2DC]">·</span>
                   <span>{{ p.jenisKelamin === "L" ? "Laki-laki" : "Perempuan" }}</span>
+                  <span class="text-[#D6E2DC]">·</span>
+                  <span>{{ p.kategoriNama }}</span>
                 </div>
               </div>
-              <!-- Desktop inline actions -->
-              <div class="hidden sm:flex pc-actions">
+
+              <!-- Desktop Pill Actions -->
+              <div class="hidden sm:flex items-center gap-2 flex-shrink-0">
                 <button
                   type="button"
-                  class="icon-action success"
-                  title="Setujui"
-                  :aria-label="`Setujui ${p.nama}`"
+                  class="btn btn-emerald btn-sm"
                   :disabled="busy"
+                  :aria-label="`Setujui ${p.nama}`"
                   @click="bulkAction('approve', [p.id])"
                 >
-                  <i class="fas fa-check" aria-hidden="true" />
+                  <i class="fas fa-check text-[11px]" aria-hidden="true" />
+                  <span>Setujui</span>
                 </button>
                 <button
                   type="button"
-                  class="icon-action warn"
-                  title="Tolak"
-                  :aria-label="`Tolak ${p.nama}`"
+                  class="btn btn-secondary btn-sm"
                   :disabled="busy"
+                  :aria-label="`Tolak ${p.nama}`"
                   @click="bulkAction('reject', [p.id])"
                 >
-                  <i class="fas fa-ban" aria-hidden="true" />
+                  <span>Tolak</span>
                 </button>
                 <button
                   type="button"
@@ -380,28 +366,28 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
                   :disabled="busy"
                   @click="bulkAction('delete', [p.id])"
                 >
-                  <i class="fas fa-trash" aria-hidden="true" />
+                  <i class="fas fa-trash text-xs" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             <div class="pc-divider" />
             <div class="pc-meta">
-              <span class="pc-meta-item font-semibold text-[#374151]">
-                <i class="fas fa-tag text-[11px] text-primary" aria-hidden="true" />
+              <span class="pc-meta-item font-semibold text-[#0B4F3A]">
+                <i class="fas fa-tag text-[10px]" aria-hidden="true" />
                 <span>{{ p.kategoriNama }}</span>
               </span>
-              <span class="pc-time !text-[#6B7280]">
+              <span class="pc-time">
                 <i class="far fa-clock" aria-hidden="true" />
                 <span>{{ timeAgo(new Date(p.createdAt * 1000).toISOString()) }}</span>
               </span>
             </div>
 
-            <!-- Mobile full-width labeled action row (prevents 72px name squish on 360px!) -->
+            <!-- Mobile Thumb-Friendly Action Row -->
             <div class="grid grid-cols-3 gap-1.5 pt-1 sm:hidden">
               <button
                 type="button"
-                class="btn btn-sm btn-success !px-2"
+                class="btn btn-sm btn-emerald !px-2"
                 :disabled="busy"
                 @click="bulkAction('approve', [p.id])"
               >
@@ -409,15 +395,15 @@ async function bulkAction(action: "approve" | "reject" | "delete", explicitIds?:
               </button>
               <button
                 type="button"
-                class="btn btn-sm bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] !px-2"
+                class="btn btn-sm btn-secondary !px-2"
                 :disabled="busy"
                 @click="bulkAction('reject', [p.id])"
               >
-                <i class="fas fa-ban" aria-hidden="true" /> Tolak
+                <i class="fas fa-ban text-[#9A5804]" aria-hidden="true" /> Tolak
               </button>
               <button
                 type="button"
-                class="btn btn-sm bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA] !px-2"
+                class="btn btn-sm btn-soft !px-2"
                 :disabled="busy"
                 @click="bulkAction('delete', [p.id])"
               >

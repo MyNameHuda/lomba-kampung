@@ -17,7 +17,7 @@ const bgVariant = computed<"public" | "admin">(() =>
     <!-- Top-of-page loading bar — visible saat Nuxt fetching data
          (useFetch dengan lazy:true, atau page navigation). Memberi feedback
          visual instant ke user, padahal page data masih loading di belakang. -->
-    <NuxtLoadingIndicator color="#E11D1D" :height="3" />
+    <NuxtLoadingIndicator color="#0B4F3A" :height="3" />
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

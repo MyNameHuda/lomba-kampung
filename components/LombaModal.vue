@@ -259,16 +259,16 @@ const statusOptions = [
         @click.stop
       >
         <!-- Header -->
-        <div class="px-4 sm:px-6 py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-3 flex-shrink-0 bg-gradient-to-r from-[#FFF5F5] to-white">
+        <div class="px-4 sm:px-6 py-4 border-b border-[#D6E2DC] flex items-center justify-between gap-3 flex-shrink-0 bg-[#EBF2EE]">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-11 h-11 rounded-xl bg-white border-2 border-primary-light shadow-sm flex items-center justify-center text-2xl flex-shrink-0" aria-hidden="true">
+            <div class="w-11 h-11 rounded-xl bg-white border border-[#D6E2DC] shadow-sm flex items-center justify-center text-2xl flex-shrink-0" aria-hidden="true">
               {{ emoji || "🏆" }}
             </div>
             <div class="min-w-0">
-              <h3 id="lomba-modal-title" class="text-base font-extrabold text-[#111827] truncate">
+              <h3 id="lomba-modal-title" class="text-base font-semibold text-[#11221C] truncate">
                 {{ editing ? "Edit Lomba" : "Tambah Lomba Baru" }}
               </h3>
-              <p class="text-xs text-[#4B5563] truncate">
+              <p class="text-xs text-[#475B53] truncate">
                 {{ editing ? "Perbarui informasi, kategori, jadwal, dan PJ" : "Lengkapi detail lomba untuk tampil di halaman warga" }}
               </p>
             </div>
@@ -276,7 +276,7 @@ const statusOptions = [
           <button
             type="button"
             :disabled="saving"
-            class="w-9 h-9 rounded-xl bg-white border border-[#E5E7EB] text-[#4B5563] flex items-center justify-center hover:bg-[#F3F4F6] hover:text-[#111827] transition-colors flex-shrink-0 disabled:opacity-45"
+            class="w-9 h-9 rounded-full bg-white border border-[#D6E2DC] text-[#475B53] flex items-center justify-center hover:bg-[#E3F2EC] hover:text-[#0B4F3A] transition-colors flex-shrink-0 disabled:opacity-45"
             aria-label="Tutup modal"
             @click="emit('close')"
           >
@@ -289,8 +289,8 @@ const statusOptions = [
           <!-- SECTION 1: Identitas -->
           <section>
             <div class="flex items-center gap-2.5 mb-3">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">1</div>
-              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Identitas Lomba</h4>
+              <div class="w-6 h-6 rounded-full bg-[#0B4F3A] text-white text-xs font-semibold flex items-center justify-center flex-shrink-0">1</div>
+              <h4 class="text-xs font-semibold text-[#11221C] uppercase tracking-wider">Identitas Lomba</h4>
             </div>
 
             <div class="space-y-4 sm:pl-8">
@@ -347,8 +347,8 @@ const statusOptions = [
           <!-- SECTION 2: Syarat -->
           <section>
             <div class="flex items-center gap-2.5 mb-3">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">2</div>
-              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Syarat &amp; Ketentuan</h4>
+              <div class="w-6 h-6 rounded-full bg-[#0B4F3A] text-white text-xs font-semibold flex items-center justify-center flex-shrink-0">2</div>
+              <h4 class="text-xs font-semibold text-[#11221C] uppercase tracking-wider">Syarat &amp; Ketentuan</h4>
             </div>
 
             <div class="sm:pl-8">
@@ -372,8 +372,8 @@ const statusOptions = [
           <!-- SECTION 3: Kategori & PJ -->
           <section>
             <div class="flex items-center gap-2.5 mb-1">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">3</div>
-              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Kategori, Jadwal &amp; PJ</h4>
+              <div class="w-6 h-6 rounded-full bg-[#0B4F3A] text-white text-xs font-semibold flex items-center justify-center flex-shrink-0">3</div>
+              <h4 class="text-xs font-semibold text-[#11221C] uppercase tracking-wider">Kategori, Jadwal &amp; PJ</h4>
               <span class="text-primary font-bold">*</span>
             </div>
             <p class="text-xs text-[#4B5563] mb-3 sm:pl-8">
@@ -573,8 +573,8 @@ const statusOptions = [
           <!-- SECTION 4: Pengaturan Tambahan -->
           <section>
             <div class="flex items-center gap-2.5 mb-3">
-              <div class="w-6 h-6 rounded-full bg-primary text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0">4</div>
-              <h4 class="text-xs font-extrabold text-[#111827] uppercase tracking-wider">Pengaturan Tambahan</h4>
+              <div class="w-6 h-6 rounded-full bg-[#0B4F3A] text-white text-xs font-semibold flex items-center justify-center flex-shrink-0">4</div>
+              <h4 class="text-xs font-semibold text-[#11221C] uppercase tracking-wider">Pengaturan Tambahan</h4>
             </div>
 
             <div class="space-y-4 sm:pl-8">
@@ -587,10 +587,10 @@ const statusOptions = [
                     type="button"
                     :aria-pressed="status === s.value"
                     class="flex sm:flex-col items-center sm:text-center gap-2.5 sm:gap-1 p-3 border-2 rounded-xl transition-all text-left"
-                    :class="status === s.value ? 'border-primary bg-[#FFF5F5]' : 'bg-white border-[#E5E7EB] hover:border-primary/40'"
+                    :class="status === s.value ? 'border-[#0B4F3A] bg-[#E3F2EC]' : 'bg-white border-[#D6E2DC] hover:border-[#0B4F3A]/50'"
                     @click="status = s.value"
                   >
-                    <i :class="['fas', s.icon, 'text-base', status === s.value ? 'text-primary' : 'text-[#6B7280]']" aria-hidden="true" />
+                    <i :class="['fas', s.icon, 'text-base', status === s.value ? 'text-[#0B4F3A]' : 'text-[#5A6E66]']" aria-hidden="true" />
                     <div class="min-w-0">
                       <div class="text-xs font-extrabold text-[#111827]">{{ s.label }}</div>
                       <div class="text-[11px] text-[#4B5563] leading-snug">{{ s.desc }}</div>
@@ -617,27 +617,27 @@ const statusOptions = [
                 role="switch"
                 :aria-checked="pendaftaranDibuka"
                 class="w-full flex items-center justify-between gap-3 p-3.5 border-2 rounded-xl text-left transition-colors"
-                :class="pendaftaranDibuka ? 'border-primary bg-[#FFF5F5]' : 'bg-white border-[#E5E7EB] hover:border-primary/40'"
+                :class="pendaftaranDibuka ? 'border-[#0B4F3A] bg-[#E3F2EC]' : 'bg-white border-[#D6E2DC] hover:border-[#0B4F3A]/50'"
                 @click="pendaftaranDibuka = !pendaftaranDibuka"
               >
                 <div class="flex items-center gap-3 min-w-0">
                   <div
                     class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                    :class="pendaftaranDibuka ? 'bg-primary text-white' : 'bg-[#F3F4F6] text-[#4B5563]'"
+                    :class="pendaftaranDibuka ? 'bg-[#0B4F3A] text-white' : 'bg-[#EBF2EE] text-[#475B53]'"
                     aria-hidden="true"
                   >
                     <i class="fas fa-door-open" />
                   </div>
                   <div class="min-w-0">
-                    <div class="text-xs font-extrabold text-[#111827]">Pendaftaran Online Dibuka</div>
-                    <div class="text-[11px] text-[#4B5563] leading-snug">
+                    <div class="text-xs font-semibold text-[#11221C]">Pendaftaran Online Dibuka</div>
+                    <div class="text-[11px] text-[#475B53] leading-snug">
                       {{ pendaftaranDibuka ? "Warga bisa mendaftar dari halaman publik" : "Pendaftaran online ditutup sementara" }}
                     </div>
                   </div>
                 </div>
                 <div
                   class="relative w-11 h-6 rounded-full transition-colors flex-shrink-0"
-                  :class="pendaftaranDibuka ? 'bg-primary' : 'bg-[#CBD5E1]'"
+                  :class="pendaftaranDibuka ? 'bg-[#0B4F3A]' : 'bg-[#CBD5E1]'"
                   aria-hidden="true"
                 >
                   <div
@@ -661,27 +661,27 @@ const statusOptions = [
                 role="switch"
                 :aria-checked="faseEnabled"
                 class="w-full flex items-center justify-between gap-3 p-3.5 border-2 rounded-xl text-left transition-colors"
-                :class="faseEnabled ? 'border-primary bg-[#FFF5F5]' : 'bg-white border-[#E5E7EB] hover:border-primary/40'"
+                :class="faseEnabled ? 'border-[#0B4F3A] bg-[#E3F2EC]' : 'bg-white border-[#D6E2DC] hover:border-[#0B4F3A]/50'"
                 @click="faseEnabled = !faseEnabled"
               >
                 <div class="flex items-center gap-3 min-w-0">
                   <div
                     class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                    :class="faseEnabled ? 'bg-primary text-white' : 'bg-[#F3F4F6] text-[#4B5563]'"
+                    :class="faseEnabled ? 'bg-[#0B4F3A] text-white' : 'bg-[#EBF2EE] text-[#475B53]'"
                     aria-hidden="true"
                   >
                     <i class="fas fa-sitemap" />
                   </div>
                   <div class="min-w-0">
-                    <div class="text-xs font-extrabold text-[#111827]">Tambah Babak Semi Final (3 Fase)</div>
-                    <div class="text-[11px] text-[#4B5563] leading-snug">
+                    <div class="text-xs font-semibold text-[#11221C]">Tambah Babak Semi Final (3 Fase)</div>
+                    <div class="text-[11px] text-[#475B53] leading-snug">
                       {{ faseEnabled ? "Kualifikasi → Semi Final → Final" : "Default 2 fase: Kualifikasi → Final" }}
                     </div>
                   </div>
                 </div>
                 <div
                   class="relative w-11 h-6 rounded-full transition-colors flex-shrink-0"
-                  :class="faseEnabled ? 'bg-primary' : 'bg-[#CBD5E1]'"
+                  :class="faseEnabled ? 'bg-[#0B4F3A]' : 'bg-[#CBD5E1]'"
                   aria-hidden="true"
                 >
                   <div

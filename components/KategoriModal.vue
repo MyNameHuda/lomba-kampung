@@ -106,18 +106,18 @@ function submit() {
         class="bg-white rounded-2xl max-w-[500px] w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl border border-[#E6E9EF]"
         @click.stop
       >
-        <div class="px-5 py-4 border-b border-[#E5E7EB] flex items-center justify-between gap-3 flex-shrink-0 bg-gradient-to-r from-[#FFF5F5] to-white">
+        <div class="px-5 py-4 border-b border-[#D6E2DC] flex items-center justify-between gap-3 flex-shrink-0 bg-[#EBF2EE]">
           <div class="min-w-0">
-            <h3 id="kategori-modal-title" class="text-base font-extrabold text-[#111827]">
+            <h3 id="kategori-modal-title" class="text-base font-semibold text-[#11221C]">
               {{ editing ? "Edit Kategori" : "Tambah Kategori Baru" }}
             </h3>
-            <p class="text-xs text-[#4B5563]">Atur rentang umur, ikon, dan warna badge</p>
+            <p class="text-xs text-[#475B53]">Atur rentang umur, ikon, dan warna badge</p>
           </div>
           <button
             type="button"
             :disabled="saving"
             aria-label="Tutup modal"
-            class="w-9 h-9 rounded-xl bg-white border border-[#E5E7EB] text-[#4B5563] flex items-center justify-center hover:bg-[#F3F4F6] hover:text-[#111827] flex-shrink-0 disabled:opacity-45"
+            class="w-9 h-9 rounded-full bg-white border border-[#D6E2DC] text-[#475B53] flex items-center justify-center hover:bg-[#E3F2EC] hover:text-[#0B4F3A] flex-shrink-0 disabled:opacity-45"
             @click="emit('close')"
           >
             <i class="fas fa-xmark" aria-hidden="true" />
@@ -168,7 +168,7 @@ function submit() {
                 :aria-label="`Pilih ikon ${i.replace('fa-', '')}`"
                 :aria-pressed="icon === i"
                 class="h-10 border-2 rounded-lg flex items-center justify-center text-sm transition-all"
-                :class="icon === i ? 'bg-primary-light border-primary text-primary' : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:border-primary/40'"
+                :class="icon === i ? 'bg-[#E3F2EC] border-[#0B4F3A] text-[#0B4F3A]' : 'bg-white border-[#D6E2DC] text-[#475B53] hover:border-[#0B4F3A]/50'"
                 @click="icon = i"
               >
                 <i :class="['fas', i]" aria-hidden="true" />
@@ -199,27 +199,27 @@ function submit() {
                 type="button"
                 :aria-pressed="inputMode === 'button'"
                 class="p-3 border-2 rounded-xl text-left transition-all"
-                :class="inputMode === 'button' ? 'border-primary bg-[#FFF5F5]' : 'border-[#E5E7EB] bg-white hover:border-primary/40'"
+                :class="inputMode === 'button' ? 'border-[#0B4F3A] bg-[#E3F2EC]' : 'border-[#D6E2DC] bg-white hover:border-[#0B4F3A]/50'"
                 @click="inputMode = 'button'"
               >
                 <div class="flex items-center gap-1.5 mb-0.5">
-                  <i class="fas fa-grip-horizontal text-xs" :class="inputMode === 'button' ? 'text-primary' : 'text-[#6B7280]'" aria-hidden="true" />
-                  <strong class="text-xs text-[#111827]">Tombol Angka</strong>
+                  <i class="fas fa-grip-horizontal text-xs" :class="inputMode === 'button' ? 'text-[#0B4F3A]' : 'text-[#5A6E66]'" aria-hidden="true" />
+                  <strong class="text-xs text-[#11221C]">Tombol Angka</strong>
                 </div>
-                <p class="text-[11px] text-[#4B5563] leading-snug">Cocok untuk rentang pendek (mis. 2–5 th)</p>
+                <p class="text-[11px] text-[#475B53] leading-snug">Cocok untuk rentang pendek (mis. 2–5 th)</p>
               </button>
               <button
                 type="button"
                 :aria-pressed="inputMode === 'field'"
                 class="p-3 border-2 rounded-xl text-left transition-all"
-                :class="inputMode === 'field' ? 'border-primary bg-[#FFF5F5]' : 'border-[#E5E7EB] bg-white hover:border-primary/40'"
+                :class="inputMode === 'field' ? 'border-[#0B4F3A] bg-[#E3F2EC]' : 'border-[#D6E2DC] bg-white hover:border-[#0B4F3A]/50'"
                 @click="inputMode = 'field'"
               >
                 <div class="flex items-center gap-1.5 mb-0.5">
-                  <i class="fas fa-keyboard text-xs" :class="inputMode === 'field' ? 'text-primary' : 'text-[#6B7280]'" aria-hidden="true" />
-                  <strong class="text-xs text-[#111827]">Ketik Sendiri</strong>
+                  <i class="fas fa-keyboard text-xs" :class="inputMode === 'field' ? 'text-[#0B4F3A]' : 'text-[#5A6E66]'" aria-hidden="true" />
+                  <strong class="text-xs text-[#11221C]">Ketik Sendiri</strong>
                 </div>
-                <p class="text-[11px] text-[#4B5563] leading-snug">Cocok untuk rentang lebar (mis. 18+ th)</p>
+                <p class="text-[11px] text-[#475B53] leading-snug">Cocok untuk rentang lebar (mis. 18+ th)</p>
               </button>
             </div>
           </div>
@@ -248,7 +248,7 @@ function submit() {
                 :aria-pressed="colorBg === c.bg"
                 class="py-2 px-1.5 border-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all"
                 :class="colorBg === c.bg ? 'border-primary shadow-sm ring-2 ring-primary/15' : 'border-transparent'"
-                :style="{ background: c.bg, color: c.text, borderColor: colorBg === c.bg ? '#E11D1D' : c.border }"
+                :style="{ background: c.bg, color: c.text, borderColor: colorBg === c.bg ? '#0B4F3A' : c.border }"
                 @click="applyColor(c)"
               >
                 <i v-if="colorBg === c.bg" class="fas fa-check text-[10px]" aria-hidden="true" />

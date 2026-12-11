@@ -248,7 +248,7 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
     />
 
     <template v-else>
-      <!-- Accessible scrollbar-free tabs -->
+      <!-- Accessible Zamrud Capsule Tabs -->
       <div
         role="tablist"
         aria-label="Menu pengaturan"
@@ -260,11 +260,11 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
           type="button"
           role="tab"
           :aria-selected="activeTab === t.k"
-          class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all min-h-[38px]"
+          class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold border transition-all min-h-[38px]"
           :class="
             activeTab === t.k
-              ? 'bg-primary border-primary text-white shadow-sm'
-              : 'bg-white border-[#D8DDE6] text-[#4B5563] hover:border-primary/60 hover:text-primary'
+              ? 'bg-[#0B4F3A] border-[#0B4F3A] text-white shadow-sm'
+              : 'bg-white border-[#D6E2DC] text-[#475B53] hover:border-[#0B4F3A] hover:text-[#0B4F3A]'
           "
           @click="switchTab(t.k)"
         >
@@ -275,42 +275,48 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
 
       <!-- ==================== Tab: Data & Backup ==================== -->
       <div v-if="activeTab === 'data'" class="space-y-4 max-w-[680px]">
-        <div class="card p-5">
-          <h2 class="text-sm font-extrabold text-[#111827] mb-1.5 flex items-center gap-2">
-            <i class="fas fa-download text-primary" aria-hidden="true" />
-            <span>Backup Data (Arsip JSON)</span>
-          </h2>
-          <p class="text-xs text-[#4B5563] leading-relaxed mb-4">
-            Unduh salinan arsip seluruh data (pengaturan, kategori, daftar lomba, dan seluruh pendaftar) dalam format JSON untuk penyimpanan lokal panitia.
-          </p>
-          <button type="button" class="btn btn-secondary btn-sm" :disabled="downloadingBackup" @click="downloadBackup">
+        <div class="card p-5 sm:p-6">
+          <div class="flex items-start gap-3.5 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-[#E3F2EC] text-[#0B4F3A] flex items-center justify-center flex-shrink-0" aria-hidden="true">
+              <i class="fas fa-database" />
+            </div>
+            <div class="flex-1 min-w-0">
+              <h2 class="text-sm font-semibold text-[#11221C] mb-1">
+                Backup Data (Arsip JSON)
+              </h2>
+              <p class="text-xs text-[#475B53] leading-relaxed">
+                Unduh salinan arsip seluruh data (pengaturan, kategori, daftar lomba, dan seluruh pendaftar) dalam format JSON untuk penyimpanan lokal panitia.
+              </p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-emerald btn-sm" :disabled="downloadingBackup" @click="downloadBackup">
             <i class="fas" :class="downloadingBackup ? 'fa-spinner fa-spin' : 'fa-download'" aria-hidden="true" />
             <span>{{ downloadingBackup ? "Menyiapkan..." : "Download Backup JSON" }}</span>
           </button>
         </div>
 
-        <div class="card p-5 border-l-4 border-l-[#DC2626]">
-          <h2 class="text-sm font-extrabold mb-1.5 flex items-center gap-2 text-[#991B1B]">
+        <div class="card p-5 sm:p-6 bg-[#FDF0EC]/60 border-[#F2C4B8] border-l-4 border-l-[#C8321A]">
+          <h2 class="text-sm font-semibold mb-1.5 flex items-center gap-2 text-[#C8321A]">
             <i class="fas fa-triangle-exclamation" aria-hidden="true" />
             <span>Reset Data Tahunan (Danger Zone)</span>
           </h2>
-          <p class="text-xs text-[#4B5563] leading-relaxed mb-4">
-            <strong class="text-[#991B1B]">PERINGATAN:</strong> Fitur ini menghapus permanen seluruh <strong>lomba dan pendaftar</strong> (kategori tetap disimpan) — gunakan hanya saat memulai musim lomba tahun baru setelah membuat backup.
+          <p class="text-xs text-[#475B53] leading-relaxed mb-4">
+            <strong class="text-[#C8321A]">PERINGATAN:</strong> Fitur ini menghapus permanen seluruh <strong>lomba dan pendaftar</strong> (kategori tetap disimpan) — gunakan hanya saat memulai musim lomba tahun baru setelah membuat backup.
           </p>
-          <div class="max-w-[340px] mb-3.5">
+          <div class="max-w-[360px] mb-3.5">
             <label for="reset-pwd" class="label text-xs">Konfirmasi Password Admin</label>
             <div class="relative">
               <input
                 id="reset-pwd"
                 v-model="resetPassword"
                 :type="showPwd.reset ? 'text' : 'password'"
-                class="input pr-10"
+                class="input pr-10 bg-white"
                 placeholder="Masukkan password admin..."
                 autocomplete="current-password"
               />
               <button
                 type="button"
-                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-[#475B53] hover:bg-[#EBF2EE] flex items-center justify-center"
                 :aria-label="showPwd.reset ? 'Sembunyikan password' : 'Tampilkan password'"
                 @click="showPwd.reset = !showPwd.reset"
               >
@@ -332,17 +338,17 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
 
       <!-- ==================== Tab: Kategori ==================== -->
       <div v-if="activeTab === 'kategori'" class="max-w-[760px]">
-        <div class="flex items-center justify-between gap-2 mb-3.5">
-          <p class="text-xs font-semibold text-[#4B5563]">{{ kats.length }} kategori terdaftar</p>
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <p class="text-xs font-semibold text-[#475B53]">{{ kats.length }} kategori terdaftar</p>
           <button type="button" class="btn btn-primary btn-sm" @click="openCreateKat">
             <i class="fas fa-plus" aria-hidden="true" />
             <span>Tambah Kategori</span>
           </button>
         </div>
 
-        <div v-if="kats.length === 0" class="card p-8 text-center text-[#4B5563]">
-          <i class="fas fa-tags text-3xl text-[#CBD5E1] mb-2 block" aria-hidden="true" />
-          <strong class="block text-[#111827] mb-1">Belum ada kategori</strong>
+        <div v-if="kats.length === 0" class="card p-10 text-center text-[#475B53]">
+          <i class="fas fa-tags text-3xl text-[#B8CBC1] mb-2 block" aria-hidden="true" />
+          <strong class="block text-[#11221C] mb-1">Belum ada kategori</strong>
           <p class="text-xs mb-4">Buat kategori usia peserta terlebih dahulu agar bisa dipilih saat membuat lomba.</p>
           <button type="button" class="btn btn-primary btn-sm" @click="openCreateKat">
             <i class="fas fa-plus" aria-hidden="true" /> Buat Kategori Pertama
@@ -350,26 +356,26 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
         </div>
 
         <div v-else class="space-y-2.5">
-          <div v-for="k in kats" :key="k.id" class="card p-4 flex items-center gap-3.5">
+          <div v-for="k in kats" :key="k.id" class="card p-4 flex items-center gap-3.5 hover:border-[#0B4F3A]/50 transition-colors">
             <div
               class="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 border"
               :style="{
                 background: k.colorBg,
                 color: pickReadableText(k.colorBg, k.colorText),
-                borderColor: k.colorBorder || '#E5E7EB',
+                borderColor: k.colorBorder || '#D6E2DC',
               }"
               aria-hidden="true"
             >
               <i :class="['fas', k.icon]" />
             </div>
             <div class="flex-1 min-w-0">
-              <div class="font-extrabold text-sm text-[#111827] truncate">{{ k.nama }}</div>
-              <div class="text-xs text-[#4B5563] mt-0.5 flex items-center gap-1.5 flex-wrap">
+              <div class="font-semibold text-sm text-[#11221C] truncate">{{ k.nama }}</div>
+              <div class="text-xs text-[#475B53] mt-0.5 flex items-center gap-1.5 flex-wrap">
                 <span>{{ k.max >= 999 ? `${k.min}+` : `${k.min}–${k.max}` }} tahun</span>
-                <span class="text-[#CBD5E1]">·</span>
+                <span class="text-[#B8CBC1]">·</span>
                 <span>Urutan {{ k.urutan }}</span>
-                <span class="text-[#CBD5E1]">·</span>
-                <span class="px-1.5 py-0.5 rounded bg-[#F3F4F6] text-[#374151] text-[10px] font-bold">
+                <span class="text-[#B8CBC1]">·</span>
+                <span class="px-2 py-0.5 rounded-full bg-[#EBF2EE] text-[#475B53] text-[10.5px] font-semibold">
                   {{ k.autoAge ? "Umur otomatis" : k.inputMode === "field" ? "Ketik umur" : "Tombol umur" }}
                 </span>
               </div>
@@ -408,11 +414,11 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
 
       <!-- ==================== Tab: Password ==================== -->
       <div v-if="activeTab === 'password'" class="card p-5 sm:p-6 max-w-[520px]">
-        <h2 class="text-sm font-extrabold text-[#111827] mb-1 flex items-center gap-2">
-          <i class="fas fa-key text-primary" aria-hidden="true" />
+        <h2 class="text-sm font-semibold text-[#11221C] mb-1 flex items-center gap-2">
+          <i class="fas fa-key text-[#0B4F3A]" aria-hidden="true" />
           <span>Ubah Password Admin</span>
         </h2>
-        <p class="text-xs text-[#4B5563] mb-4 leading-relaxed">
+        <p class="text-xs text-[#475B53] mb-4 leading-relaxed">
           Gunakan minimal 8 karakter. Setelah password diubah, sesi login admin di perangkat lain akan otomatis dikeluarkan demi keamanan.
         </p>
         <form class="space-y-3.5" @submit.prevent="changePassword">
@@ -429,7 +435,7 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
               />
               <button
                 type="button"
-                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-[#475B53] hover:bg-[#EBF2EE] flex items-center justify-center"
                 :aria-label="showPwd.current ? 'Sembunyikan' : 'Tampilkan'"
                 @click="showPwd.current = !showPwd.current"
               >
@@ -451,7 +457,7 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
               />
               <button
                 type="button"
-                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-[#475B53] hover:bg-[#EBF2EE] flex items-center justify-center"
                 :aria-label="showPwd.next ? 'Sembunyikan' : 'Tampilkan'"
                 @click="showPwd.next = !showPwd.next"
               >
@@ -474,7 +480,7 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
               />
               <button
                 type="button"
-                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] flex items-center justify-center"
+                class="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-[#475B53] hover:bg-[#EBF2EE] flex items-center justify-center"
                 :aria-label="showPwd.confirm ? 'Sembunyikan' : 'Tampilkan'"
                 @click="showPwd.confirm = !showPwd.confirm"
               >
@@ -496,11 +502,11 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
 
       <!-- ==================== Tab: Profil ==================== -->
       <div v-if="activeTab === 'profil'" class="card p-5 sm:p-6 max-w-[520px]">
-        <h2 class="text-sm font-extrabold text-[#111827] mb-1 flex items-center gap-2">
-          <i class="fas fa-circle-user text-primary" aria-hidden="true" />
+        <h2 class="text-sm font-semibold text-[#11221C] mb-1 flex items-center gap-2">
+          <i class="fas fa-circle-user text-[#0B4F3A]" aria-hidden="true" />
           <span>Profil Acara &amp; Kampung</span>
         </h2>
-        <p class="text-xs text-[#4B5563] mb-4">
+        <p class="text-xs text-[#475B53] mb-4">
           Informasi ini tampil pada header, banner utama publik, dan kartu bukti pendaftaran warga.
         </p>
         <form class="space-y-3.5" @submit.prevent="saveProfil">
@@ -516,7 +522,7 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
             <label for="prof-tahun" class="label">Label Tahun / Edisi HUT RI</label>
             <input id="prof-tahun" v-model="profilForm.tahunAktif" class="input" placeholder="Contoh: HUT RI ke-81 (2026)" />
           </div>
-          <button type="submit" class="btn btn-primary btn-sm" :disabled="savingProfil">
+          <button type="submit" class="btn btn-emerald btn-sm" :disabled="savingProfil">
             <i class="fas" :class="savingProfil ? 'fa-spinner fa-spin' : 'fa-save'" aria-hidden="true" />
             <span>{{ savingProfil ? "Menyimpan..." : "Simpan Profil" }}</span>
           </button>
@@ -525,17 +531,17 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
 
       <!-- ==================== Tab: Tentang ==================== -->
       <div v-if="activeTab === 'tentang'" class="card p-5 sm:p-6 max-w-[680px]">
-        <h2 class="text-sm font-extrabold text-[#111827] mb-3 flex items-center gap-2">
-          <i class="fas fa-circle-info text-primary" aria-hidden="true" />
+        <h2 class="text-sm font-semibold text-[#11221C] mb-3 flex items-center gap-2">
+          <i class="fas fa-circle-info text-[#0B4F3A]" aria-hidden="true" />
           <span>Tentang Aplikasi</span>
         </h2>
-        <div class="space-y-3.5 text-sm text-[#374151] leading-relaxed">
+        <div class="space-y-3.5 text-sm text-[#475B53] leading-relaxed">
           <p>
-            <strong>{{ cfg?.appName || "Lomba Kampung" }}</strong> adalah sistem manajemen perlombaan 17 Agustus untuk memudahkan panitia kampung mengelola seluruh rangkaian acara dari pendaftaran warga hingga pengumuman juara.
+            <strong class="text-[#11221C]">{{ cfg?.appName || "Lomba Kampung" }}</strong> adalah sistem manajemen perlombaan 17 Agustus untuk memudahkan panitia kampung mengelola seluruh rangkaian acara dari pendaftaran warga hingga pengumuman juara.
           </p>
-          <div class="bg-[#F9FAFB] border border-[#EEF0F4] rounded-xl p-4 text-xs">
-            <div class="font-extrabold text-[#111827] mb-2">Fitur Utama Panitia:</div>
-            <ul class="list-disc pl-5 space-y-1 text-[#4B5563]">
+          <div class="bg-[#F5F8F6] border border-[#D6E2DC] rounded-2xl p-4 text-xs">
+            <div class="font-semibold text-[#11221C] mb-2">Fitur Utama Panitia:</div>
+            <ul class="list-disc pl-5 space-y-1 text-[#475B53]">
               <li>Pendaftaran warga secara online tanpa login beserta kartu peserta PNG</li>
               <li>Antrean verifikasi (approval) dan input manual peserta di lokasi</li>
               <li>Absensi kehadiran peserta dan export daftar peserta ke Excel / PNG</li>
@@ -543,7 +549,7 @@ const TABS: Array<{ k: TabKey; l: string; i: string }> = [
               <li>Arsip backup data JSON dan pengaturan profil kampung</li>
             </ul>
           </div>
-          <div class="text-xs text-[#6B7280] text-center pt-1">
+          <div class="text-xs text-[#5A6E66] text-center pt-1">
             Dirancang khusus untuk memeriahkan Hari Kemerdekaan RI — Merdeka!
           </div>
         </div>
